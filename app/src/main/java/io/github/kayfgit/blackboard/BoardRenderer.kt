@@ -4,8 +4,9 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import java.util.IdentityHashMap
+import kotlin.math.max
 
-/** Paints strokes onto a canvas for a given camera. */
+/** Paints strokes and text onto a canvas for a given camera. */
 class BoardRenderer {
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -13,51 +14,86 @@ class BoardRenderer {
         strokeJoin = Paint.Join.ROUND
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val polygonPath = Path()
+    private val textPaint = TextStyle.paint()
+    private val scratchPath = Path()
 
-    /** Local-space paths of finished strokes; strokes are immutable so these never go stale. */
-    private val paths = IdentityHashMap<Stroke, Path>()
+    /** Local-space paths of strokes and text outlines; items are immutable so these never go stale. */
+    private val paths = IdentityHashMap<Item, Path>()
 
     /** Screen placements for the last camera, reused while the camera holds still (e.g. while drawing). */
-    private val placements = IdentityHashMap<Stroke, Placement>()
+    private val placements = IdentityHashMap<Item, Placement>()
     private var placedFor: Camera? = null
     private var placedIn: Viewport? = null
 
-    fun draw(canvas: Canvas, strokes: List<Stroke>, camera: Camera, viewport: Viewport, current: Stroke?) {
+    /**
+     * Draws [items], then the unfinished [current] stroke. [hidden] is skipped (text being edited).
+     */
+    fun draw(
+        canvas: Canvas,
+        items: List<Item>,
+        camera: Camera,
+        viewport: Viewport,
+        current: Stroke?,
+        hidden: Item? = null,
+    ) {
         if (camera !== placedFor || viewport != placedIn) {
             placements.clear()
             placedFor = camera
             placedIn = viewport
         }
-        // Forget the paths of undone strokes.
-        if (paths.size > strokes.size) paths.keys.retainAll(strokes.toSet())
-        for (stroke in strokes) {
-            val placement = placements.getOrPut(stroke) { Placement.of(stroke, camera, viewport) }
-            draw(canvas, stroke, placement, viewport, paths.getOrPut(stroke) { pathOf(stroke) })
+        // Forget the paths of undone or replaced items.
+        if (paths.size > items.size) paths.keys.retainAll(items.toSet())
+        for (item in items) {
+            if (item === hidden) continue
+            draw(canvas, item, placements.getOrPut(item) { Placement.of(item, camera, viewport) }, viewport)
         }
-        if (current != null) draw(canvas, current, Placement.of(current, camera, viewport), viewport, pathOf(current))
+        if (current != null) draw(canvas, current, Placement.of(current, camera, viewport), viewport, cache = false)
     }
 
-    private fun draw(canvas: Canvas, stroke: Stroke, placement: Placement, viewport: Viewport, path: Path) {
-        when (StrokeLayout.classify(stroke, placement, viewport)) {
-            Visibility.HIDDEN -> Unit
-            Visibility.FAST -> {
-                linePaint.color = stroke.color
-                linePaint.strokeWidth = stroke.halfWidth * 2
-                canvas.save()
-                canvas.translate(placement.x.toFloat(), placement.y.toFloat())
-                canvas.rotate(Math.toDegrees(placement.rotation).toFloat())
-                val ratio = placement.ratio.toFloat()
-                canvas.scale(ratio, ratio)
-                canvas.drawPath(path, linePaint)
-                canvas.restore()
+    private fun draw(canvas: Canvas, item: Item, placement: Placement, viewport: Viewport, cache: Boolean = true) {
+        val visibility = StrokeLayout.classify(item, placement, viewport)
+        if (visibility == Visibility.HIDDEN) return
+        when (item) {
+            is Stroke -> if (visibility == Visibility.FAST) {
+                linePaint.color = item.color
+                linePaint.strokeWidth = item.halfWidth * 2
+                withPlacement(canvas, placement) {
+                    canvas.drawPath(if (cache) paths.getOrPut(item) { pathOf(item) } else pathOf(item), linePaint)
+                }
+            } else {
+                linePaint.color = item.color
+                fillPaint.color = item.color
+                for (shape in StrokeLayout.precise(item, placement, viewport)) drawShape(canvas, shape)
             }
-            Visibility.PRECISE -> {
-                linePaint.color = stroke.color
-                fillPaint.color = stroke.color
-                for (shape in StrokeLayout.precise(stroke, placement, viewport)) drawShape(canvas, shape)
+            is TextItem -> if (visibility == Visibility.FAST) {
+                textPaint.color = item.color
+                textPaint.textSize = item.size
+                withPlacement(canvas, placement) {
+                    val ascent = -textPaint.fontMetrics.ascent
+                    item.text.split('\n').forEachIndexed { i, line ->
+                        canvas.drawText(line, 0f, ascent + i * textPaint.fontSpacing, textPaint)
+                    }
+                }
+            } else {
+                fillPaint.color = item.color
+                val outline = paths.getOrPut(item) { outlineOf(item) }
+                // Flatten curves finely enough for the magnification, within reason.
+                val error = max(OUTLINE_PRECISION_PX / placement.ratio, MIN_OUTLINE_ERROR).toFloat()
+                StrokeLayout.preciseOutlines(contoursOf(outline, error), placement, viewport)?.let {
+                    drawShape(canvas, it)
+                }
             }
         }
+    }
+
+    private inline fun withPlacement(canvas: Canvas, placement: Placement, block: () -> Unit) {
+        canvas.save()
+        canvas.translate(placement.x.toFloat(), placement.y.toFloat())
+        canvas.rotate(Math.toDegrees(placement.rotation).toFloat())
+        val ratio = placement.ratio.toFloat()
+        canvas.scale(ratio, ratio)
+        block()
+        canvas.restore()
     }
 
     private fun drawShape(canvas: Canvas, shape: Shape) {
@@ -68,15 +104,24 @@ class BoardRenderer {
             }
             is Shape.Dot -> canvas.drawCircle(shape.x, shape.y, shape.radius, fillPaint)
             is Shape.Polygon -> {
-                polygonPath.rewind()
-                val p = shape.points
-                polygonPath.moveTo(p[0], p[1])
-                for (i in 2 until p.size step 2) polygonPath.lineTo(p[i], p[i + 1])
-                polygonPath.close()
-                canvas.drawPath(polygonPath, fillPaint)
+                scratchPath.rewind()
+                addPolygon(scratchPath, shape.points)
+                canvas.drawPath(scratchPath, fillPaint)
+            }
+            is Shape.Contours -> {
+                scratchPath.rewind()
+                scratchPath.fillType = Path.FillType.WINDING
+                shape.contours.forEach { addPolygon(scratchPath, it) }
+                canvas.drawPath(scratchPath, fillPaint)
             }
             Shape.FillScreen -> canvas.drawPaint(fillPaint)
         }
+    }
+
+    private fun addPolygon(path: Path, p: FloatArray) {
+        path.moveTo(p[0], p[1])
+        for (i in 2 until p.size step 2) path.lineTo(p[i], p[i + 1])
+        path.close()
     }
 
     private fun pathOf(stroke: Stroke): Path = Path().apply {
@@ -90,7 +135,39 @@ class BoardRenderer {
         }
     }
 
+    /** Glyph outlines of a text item in its local units. */
+    private fun outlineOf(item: TextItem): Path {
+        textPaint.textSize = item.size
+        val ascent = -textPaint.fontMetrics.ascent
+        val outline = Path()
+        item.text.split('\n').forEachIndexed { i, line ->
+            val linePath = Path()
+            textPaint.getTextPath(line, 0, line.length, 0f, ascent + i * textPaint.fontSpacing, linePath)
+            outline.addPath(linePath)
+        }
+        return outline
+    }
+
+    /** Splits a flattened path into closed contours (x, y pairs). */
+    private fun contoursOf(path: Path, error: Float): List<FloatArray> {
+        val flat = path.approximate(error) // fraction, x, y; a repeated fraction starts a new contour
+        val contours = ArrayList<FloatArray>()
+        var current = ArrayList<Float>()
+        for (i in flat.indices step 3) {
+            if (i > 0 && flat[i] == flat[i - 3] && current.isNotEmpty()) {
+                if (current.size >= 6) contours += current.toFloatArray()
+                current = ArrayList()
+            }
+            current += flat[i + 1]
+            current += flat[i + 2]
+        }
+        if (current.size >= 6) contours += current.toFloatArray()
+        return contours
+    }
+
     private companion object {
         const val DOT_LENGTH = 0.01f
+        const val OUTLINE_PRECISION_PX = 0.35
+        const val MIN_OUTLINE_ERROR = 0.002
     }
 }

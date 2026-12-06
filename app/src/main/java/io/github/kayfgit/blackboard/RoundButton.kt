@@ -28,6 +28,15 @@ class RoundButton(
         strokeWidth = RING_DP * density
     }
 
+    /** For the selected swatch: chalk thickness as 0..1, shown as a small dot in its middle. */
+    var thicknessHint: Float = 0.3f
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
+
     var icon: Drawable? = icon?.mutate()
         set(value) {
             field = value?.mutate()
@@ -72,6 +81,8 @@ class RoundButton(
             if (isSelected) {
                 ring.color = SELECTED
                 canvas.drawCircle(cx, cy, radius - ring.strokeWidth, ring)
+                fill.color = if (color == Chalk.BLACK) OUTLINE else HINT
+                canvas.drawCircle(cx, cy, dot * (HINT_MIN + (HINT_MAX - HINT_MIN) * thicknessHint), fill)
             }
         }
         icon?.let { drawable ->
@@ -93,6 +104,9 @@ class RoundButton(
         const val DOT_SCALE = 0.62f
         const val ICON_SCALE = 0.55f
         const val DISABLED_ALPHA = 80
+        const val HINT_MIN = 0.12f
+        const val HINT_MAX = 0.62f
+        const val HINT = 0x66000000
         const val FLOATING_BACKGROUND = 0xCC1E1E1E.toInt()
         const val OUTLINE = 0xFF6E6E6E.toInt()
         const val SELECTED = 0xFFFFFFFF.toInt()

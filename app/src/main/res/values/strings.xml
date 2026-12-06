@@ -3,6 +3,9 @@
     <string name="app_name">Blackboard</string>
     <string name="board_description">Blackboard. Draw with one finger; pinch, drag and twist with two fingers to zoom, move and rotate.</string>
     <string name="hand">Hand: move the board without drawing</string>
+    <string name="text">Text: tap to type, or write by hand and it turns into text</string>
+    <string name="thickness">Chalk thickness</string>
+    <string name="type_here">Type</string>
     <string name="undo">Undo</string>
     <string name="home">Back to the start of the board</string>
     <string name="hide_tools">Hide tools</string>

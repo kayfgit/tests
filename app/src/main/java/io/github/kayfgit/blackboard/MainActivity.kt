@@ -1,19 +1,28 @@
 package io.github.kayfgit.blackboard
 
+import android.animation.LayoutTransition
 import android.app.Activity
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
+import android.view.OrientationEventListener
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsController
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * The whole app: a full-screen board, the toolbar at the bottom (hand, colors, undo) and, above
- * its right end, buttons to go back to the start of the board and to hide or show the tools.
+ * The whole app: a full-screen board, the toolbar at the bottom (hand, text, colors, undo), the
+ * thickness picker above it when asked for, and buttons to go home and to hide or show the tools.
  */
 class MainActivity : Activity() {
     lateinit var board: Board
@@ -22,10 +31,25 @@ class MainActivity : Activity() {
         private set
     lateinit var toolbar: ToolbarView
         private set
+    lateinit var thicknessPicker: ThicknessView
+        private set
     lateinit var homeButton: RoundButton
         private set
     lateinit var toggleButton: RoundButton
         private set
+    lateinit var editor: TextEditor
+        private set
+
+    /** Clockwise rotation (0, 90, 180, 270) that keeps icons and new text upright for the person. */
+    var iconTurn: Int = 0
+        private set
+
+    private val handler = Handler(Looper.getMainLooper())
+    private val worker: ExecutorService = Executors.newSingleThreadExecutor()
+    private val readHandwriting = Runnable { readHandwriting() }
+    private var orientationListener: OrientationEventListener? = null
+
+    @Volatile private var recognizer: Recognizer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,20 +59,15 @@ class MainActivity : Activity() {
         toolbar = ToolbarView(
             this,
             Chalk.colors,
-            onHand = {
-                board.tool = if (board.tool == Tool.PAN) Tool.DRAW else Tool.PAN
-                showToolState()
-            },
-            onColor = { color ->
-                board.color = color
-                board.tool = Tool.DRAW
-                showToolState()
-            },
-            onUndo = {
-                if (board.undo()) boardView.invalidate()
-                showToolState()
-            },
+            onHand = { switchTool(Tool.PAN) },
+            onText = { switchTool(Tool.TEXT) },
+            onColor = ::pickColor,
+            onUndo = ::undo,
         )
+        thicknessPicker = ThicknessView(this) { thickness ->
+            board.thickness = thickness
+            showToolState()
+        }.apply { visibility = View.GONE }
         homeButton =
             RoundButton(this, getDrawable(R.drawable.ic_home), description = getString(R.string.home), floating = true)
         homeButton.setOnClickListener {
@@ -58,6 +77,7 @@ class MainActivity : Activity() {
         toggleButton = RoundButton(this, description = getString(R.string.hide_tools), floating = true)
         toggleButton.setOnClickListener {
             board.toolsVisible = !board.toolsVisible
+            if (!board.toolsVisible) thicknessPicker.visibility = View.GONE
             showToolsVisibility()
         }
 
@@ -65,23 +85,22 @@ class MainActivity : Activity() {
         val gap = (GAP_DP * dp).toInt()
         val controls = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            fun corner() = LinearLayout.LayoutParams(
+            // Things appearing, disappearing and making room slide and fade instead of jumping.
+            layoutTransition = LayoutTransition().apply { enableTransitionType(LayoutTransition.CHANGING) }
+            fun params(gravity: Int) = LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply {
-                gravity = Gravity.END
-                marginEnd = gap
+                this.gravity = gravity
                 bottomMargin = gap
             }
-            addView(homeButton, corner())
-            addView(toggleButton, corner())
+            addView(homeButton, params(Gravity.END).apply { marginEnd = gap })
+            addView(toggleButton, params(Gravity.END).apply { marginEnd = gap })
+            addView(thicknessPicker, params(Gravity.CENTER_HORIZONTAL))
             addView(
                 toolbar,
-                LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT,
-                ).apply {
-                    gravity = Gravity.CENTER_HORIZONTAL
+                params(Gravity.CENTER_HORIZONTAL).apply {
+                    bottomMargin = 0
                     marginStart = gap / 2
                     marginEnd = gap / 2
                 },
@@ -100,6 +119,7 @@ class MainActivity : Activity() {
                 Gravity.BOTTOM,
             ),
         )
+        editor = TextEditor(this, root, boardView, onDone = ::showToolState)
         setContentView(root)
         goFullScreen(root)
         // Keep the controls clear of the navigation bar and cutouts, even while the bars peek in.
@@ -108,11 +128,105 @@ class MainActivity : Activity() {
             view.setPadding(safe[0], 0, safe[1], gap + safe[2])
             insets
         }
+
+        boardView.interceptTouch = {
+            // A touch on the board first closes whatever is open, without drawing.
+            when {
+                thicknessPicker.visibility == View.VISIBLE -> {
+                    thicknessPicker.visibility = View.GONE
+                    true
+                }
+                editor.isOpen -> {
+                    editor.commit()
+                    true
+                }
+                else -> false
+            }
+        }
+        boardView.controller.onTextTap = { x, y ->
+            val existing = editor.textAt(x, y)
+            if (existing != null) editor.edit(existing) else editor.open(x, y, iconTurn)
+        }
+        boardView.controller.onHandwriting = {
+            handler.removeCallbacks(readHandwriting)
+            handler.postDelayed(readHandwriting, HANDWRITING_PAUSE_MS)
+        }
+        boardView.controller.onTouchStarted = { handler.removeCallbacks(readHandwriting) }
+        orientationListener = object : OrientationEventListener(this) {
+            override fun onOrientationChanged(orientation: Int) = onDeviceOrientation(orientation)
+        }
+        worker.execute { loadRecognizer() }
         showToolState()
         showToolsVisibility()
     }
 
-    private fun showToolState() = toolbar.show(board.tool, board.color, board.canUndo)
+    override fun onResume() {
+        super.onResume()
+        orientationListener?.takeIf { it.canDetectOrientation() }?.enable()
+    }
+
+    override fun onPause() {
+        orientationListener?.disable()
+        editor.commit()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacks(readHandwriting)
+        worker.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onRetainNonConfigurationInstance(): Any = board
+
+    /** The phone turned (OrientationEventListener degrees): turn the icons, not the board. */
+    fun onDeviceOrientation(orientation: Int) {
+        val target = Turn.upright(orientation, displayRotation(), iconTurn)
+        if (target == iconTurn) return
+        iconTurn = target
+        for (button in toolbar.buttons + homeButton + toggleButton) {
+            button.animate().cancel()
+            button.animate()
+                .rotation(Turn.shortestTarget(button.rotation, target))
+                .setDuration(TURN_MS)
+                .setInterpolator(DecelerateInterpolator())
+                .start()
+        }
+    }
+
+    private fun switchTool(tool: Tool) {
+        thicknessPicker.visibility = View.GONE
+        editor.commit()
+        val next = if (board.tool == tool) Tool.DRAW else tool
+        if (board.tool == Tool.TEXT && next != Tool.TEXT) readHandwriting()
+        board.tool = next
+        showToolState()
+    }
+
+    private fun pickColor(color: Int) {
+        if (color == board.color) {
+            // Tapping the chalk already in hand opens (or closes) the thickness picker.
+            thicknessPicker.visibility = if (thicknessPicker.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        } else {
+            board.color = color
+            editor.setColor(color)
+        }
+        if (board.tool == Tool.PAN) board.tool = Tool.DRAW
+        showToolState()
+    }
+
+    private fun undo() {
+        thicknessPicker.visibility = View.GONE
+        editor.commit()
+        if (board.undo()) boardView.invalidate()
+        showToolState()
+    }
+
+    private fun showToolState() {
+        toolbar.show(board.tool, board.color, board.canUndo, board.thicknessFraction)
+        thicknessPicker.thickness = board.thickness
+        thicknessPicker.color = board.color
+    }
 
     private fun showToolsVisibility() {
         val visible = board.toolsVisible
@@ -120,6 +234,87 @@ class MainActivity : Activity() {
         homeButton.visibility = if (visible) View.VISIBLE else View.GONE
         toggleButton.icon = getDrawable(if (visible) R.drawable.ic_hide_tools else R.drawable.ic_show_tools)
         toggleButton.contentDescription = getString(if (visible) R.string.hide_tools else R.string.show_tools)
+    }
+
+    private fun loadRecognizer() {
+        if (recognizer != null) return
+        recognizer = runCatching { Recognizer(HandwritingNet(assets.open(MODEL).use { it.readBytes() })) }.getOrNull()
+    }
+
+    /**
+     * Reads the handwriting written since the last pause and swaps it for text, in one undoable
+     * step. Work happens off the main thread; nothing changes if the writing can't be read.
+     */
+    fun readHandwriting() {
+        handler.removeCallbacks(readHandwriting)
+        val strokes = boardView.controller.takeHandwriting()
+        if (strokes.isEmpty()) return
+        val camera = board.camera
+        val viewport = boardView.controller.viewport
+        val turn = iconTurn
+        val angle = Math.toRadians(turn.toDouble())
+        val c = cos(angle)
+        val s = sin(angle)
+        // Into an upright frame: undo the turn of the phone around the screen centre.
+        val upright = strokes.map { stroke ->
+            val p = Placement.of(stroke, camera, viewport)
+            DoubleArray(stroke.points.size).also { out ->
+                for (i in 0 until stroke.pointCount) {
+                    val x =
+                        p.mapX(stroke.points[2 * i].toDouble(), stroke.points[2 * i + 1].toDouble()) - viewport.centerX
+                    val y =
+                        p.mapY(stroke.points[2 * i].toDouble(), stroke.points[2 * i + 1].toDouble()) - viewport.centerY
+                    out[2 * i] = c * x + s * y
+                    out[2 * i + 1] = -s * x + c * y
+                }
+            }
+        }
+        worker.execute {
+            loadRecognizer()
+            val result = recognizer?.recognize(upright) ?: return@execute
+            handler.post { placeRecognized(strokes, result, camera, viewport, turn) }
+        }
+    }
+
+    private fun placeRecognized(
+        strokes: List<Stroke>,
+        result: RecognizedText,
+        camera: Camera,
+        viewport: Viewport,
+        turn: Int,
+    ) {
+        // Skip if the writing changed meanwhile (undone, or the board moved).
+        if (strokes.any { stroke -> board.items.none { it === stroke } } || camera !== board.camera) return
+        val paint = TextStyle.paint()
+        val size = (result.capHeight / TextStyle.capHeightRatio(paint)).toFloat()
+        paint.textSize = size
+        val left = result.left
+        val top = result.baseline + paint.fontMetrics.ascent
+        val angle = Math.toRadians(turn.toDouble())
+        val x = viewport.centerX + cos(angle) * left - sin(angle) * top
+        val y = viewport.centerY + sin(angle) * left + cos(angle) * top
+        val text = TextStyle.text(
+            strokes.last().color,
+            camera.screenToWorld(x, y, viewport),
+            camera.zoomLog2,
+            angle - camera.rotation,
+            size,
+            result.text,
+        )
+        board.replace(strokes, text)
+        boardView.invalidate()
+        showToolState()
+    }
+
+    private fun displayRotation(): Int {
+        val rotation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            // The view's display never throws, unlike Context.getDisplay on odd contexts.
+            window.decorView.display?.rotation ?: 0
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay.rotation
+        }
+        return rotation * 90
     }
 
     private fun goFullScreen(root: View) {
@@ -152,9 +347,10 @@ class MainActivity : Activity() {
         intArrayOf(insets.stableInsetLeft, insets.stableInsetRight, insets.stableInsetBottom)
     }
 
-    override fun onRetainNonConfigurationInstance(): Any = board
-
     private companion object {
         const val GAP_DP = 12f
+        const val TURN_MS = 220L
+        const val HANDWRITING_PAUSE_MS = 1000L
+        const val MODEL = "handwriting.bin"
     }
 }

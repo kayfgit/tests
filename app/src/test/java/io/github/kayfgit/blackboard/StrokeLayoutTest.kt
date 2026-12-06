@@ -105,6 +105,7 @@ class StrokeLayoutTest {
                 is Shape.Line -> floatArrayOf(shape.x0, shape.y0, shape.x1, shape.y1)
                 is Shape.Dot -> floatArrayOf(shape.x, shape.y)
                 is Shape.Polygon -> shape.points
+                is Shape.Contours -> shape.contours.flatMap { it.toList() }.toFloatArray()
                 Shape.FillScreen -> floatArrayOf()
             }
             for (v in coords) {

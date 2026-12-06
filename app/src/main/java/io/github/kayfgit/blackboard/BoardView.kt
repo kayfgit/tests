@@ -7,20 +7,37 @@ import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 
-/** The infinite black board. One finger draws (or moves the board with the hand tool); two fingers pan, zoom and rotate. */
+/**
+ * The infinite black board. One finger draws (or moves the board with the hand tool, or writes with
+ * the text tool); two fingers pan, zoom and rotate.
+ */
 @SuppressLint("ViewConstructor") // Only ever created in code, with its board.
 class BoardView(context: Context, val board: Board) : View(context) {
     val controller = BoardController(board).apply {
-        halfWidth = CHALK_HALF_WIDTH_DP * resources.displayMetrics.density
+        density = resources.displayMetrics.density
         onChanged = {
             invalidate()
             onBoardChanged()
         }
     }
+    private val renderer = BoardRenderer()
+    private var swallowing = false
 
     /** Called after a touch changed the board (a stroke was added, the view moved, ...). */
     var onBoardChanged: () -> Unit = {}
-    private val renderer = BoardRenderer()
+
+    /**
+     * Asked when a finger first touches the board. Returning true swallows the whole touch, e.g.
+     * when it only closes a popup.
+     */
+    var interceptTouch: () -> Boolean = { false }
+
+    /** An item not to draw (the text being edited, shown by the editor instead). */
+    var hiddenItem: Item? = null
+        set(value) {
+            field = value
+            invalidate()
+        }
 
     init {
         setBackgroundColor(Color.BLACK)
@@ -32,10 +49,17 @@ class BoardView(context: Context, val board: Board) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
-        renderer.draw(canvas, board.strokes, board.camera, controller.viewport, controller.currentStroke)
+        renderer.draw(canvas, board.items, board.camera, controller.viewport, controller.currentStroke, hiddenItem)
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) swallowing = interceptTouch()
+        if (swallowing) {
+            if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                swallowing = false
+            }
+            return true
+        }
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
                 val i = event.actionIndex
@@ -64,9 +88,12 @@ class BoardView(context: Context, val board: Board) : View(context) {
                     },
                 )
             }
-            MotionEvent.ACTION_POINTER_UP -> controller.pointerUp(event.getPointerId(event.actionIndex))
+            MotionEvent.ACTION_POINTER_UP -> controller.pointerUp(
+                event.getPointerId(event.actionIndex),
+                event.eventTime,
+            )
             MotionEvent.ACTION_UP -> {
-                controller.pointerUp(event.getPointerId(event.actionIndex))
+                controller.pointerUp(event.getPointerId(event.actionIndex), event.eventTime)
                 performClick()
             }
             MotionEvent.ACTION_CANCEL -> controller.cancel()
@@ -75,8 +102,4 @@ class BoardView(context: Context, val board: Board) : View(context) {
     }
 
     override fun performClick(): Boolean = super.performClick()
-
-    private companion object {
-        const val CHALK_HALF_WIDTH_DP = 2.5f
-    }
 }

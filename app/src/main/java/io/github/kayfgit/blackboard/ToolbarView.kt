@@ -9,14 +9,15 @@ import android.view.ViewGroup
 import kotlin.math.min
 
 /**
- * The toolbar: the hand on the left, the chalk colors in the middle and undo on the right.
- * Buttons shrink to fit narrow screens.
+ * The toolbar: the hand and text tools on the left, the chalk colors in the middle and undo on the
+ * right. Buttons shrink to fit narrow screens.
  */
 @SuppressLint("ViewConstructor") // Only ever created in code.
 class ToolbarView(
     context: Context,
     colors: List<Int>,
     onHand: () -> Unit,
+    onText: () -> Unit,
     onColor: (Int) -> Unit,
     onUndo: () -> Unit,
 ) : ViewGroup(context) {
@@ -32,6 +33,8 @@ class ToolbarView(
 
     val hand =
         RoundButton(context, context.getDrawable(R.drawable.ic_hand), description = context.getString(R.string.hand))
+    val text =
+        RoundButton(context, context.getDrawable(R.drawable.ic_text), description = context.getString(R.string.text))
     val swatches: List<RoundButton> = colors.mapIndexed { i, color ->
         RoundButton(
             context,
@@ -45,20 +48,29 @@ class ToolbarView(
     }
     val undo =
         RoundButton(context, context.getDrawable(R.drawable.ic_undo), description = context.getString(R.string.undo))
-    private val items = listOf(hand) + swatches + undo
+    private val tools = listOf(hand, text)
+    private val items = tools + swatches + undo
+
+    /** Every button, for turning icons with the phone. */
+    val buttons: List<RoundButton> get() = items
 
     init {
         setWillNotDraw(false)
         items.forEach(::addView)
         hand.setOnClickListener { onHand() }
+        text.setOnClickListener { onText() }
         swatches.forEach { button -> button.setOnClickListener { onColor(button.swatch!!) } }
         undo.setOnClickListener { onUndo() }
     }
 
-    /** Reflects the board's state: which tool and color are in hand, and whether undo can do anything. */
-    fun show(tool: Tool, color: Int, canUndo: Boolean) {
+    /** Reflects the board's state: tool, color, thickness (as a fraction 0..1) and whether undo can do anything. */
+    fun show(tool: Tool, color: Int, canUndo: Boolean, thickness: Float = 0.3f) {
         hand.isSelected = tool == Tool.PAN
-        swatches.forEach { it.isSelected = it.swatch == color }
+        text.isSelected = tool == Tool.TEXT
+        swatches.forEach {
+            it.isSelected = it.swatch == color
+            it.thicknessHint = thickness
+        }
         undo.isEnabled = canUndo
     }
 
@@ -81,7 +93,7 @@ class ToolbarView(
         for (child in items) {
             child.layout(x.toInt(), top, x.toInt() + child.measuredWidth, top + child.measuredHeight)
             x += child.measuredWidth
-            if (child === hand || child === swatches.last()) x += groupGap
+            if (child === tools.last() || child === swatches.last()) x += groupGap
         }
     }
 
@@ -89,7 +101,7 @@ class ToolbarView(
         bounds.set(0f, 0f, width.toFloat(), height.toFloat())
         canvas.drawRoundRect(bounds, height / 2f, height / 2f, background)
         val inset = height * DIVIDER_INSET
-        for (x in listOf(hand.right + groupGap / 2, undo.left - groupGap / 2)) {
+        for (x in listOf(tools.last().right + groupGap / 2, undo.left - groupGap / 2)) {
             canvas.drawLine(x, inset, x, height - inset, divider)
         }
     }

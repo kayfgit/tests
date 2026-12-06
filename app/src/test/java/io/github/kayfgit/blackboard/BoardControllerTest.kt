@@ -34,11 +34,11 @@ class BoardControllerTest {
         move(0 to p(150.0, 100.0))
         move(0 to p(200.0, 150.0))
         assertEquals(3, controller.currentStroke!!.pointCount)
-        assertTrue(board.strokes.isEmpty())
+        assertTrue(board.items.isEmpty())
         controller.pointerUp(0)
-        assertEquals(1, board.strokes.size)
-        assertEquals(Chalk.colors[3], board.strokes[0].color)
-        assertEquals(3, board.strokes[0].pointCount)
+        assertEquals(1, board.items.size)
+        assertEquals(Chalk.colors[3], (board.items[0] as Stroke).color)
+        assertEquals(3, (board.items[0] as Stroke).pointCount)
         assertNull(controller.currentStroke)
         assertTrue(changes > 0)
     }
@@ -47,8 +47,8 @@ class BoardControllerTest {
     fun `a tap leaves a dot`() {
         controller.pointerDown(0, 100.0, 100.0, 0)
         controller.pointerUp(0)
-        assertEquals(1, board.strokes.size)
-        assertEquals(1, board.strokes[0].pointCount)
+        assertEquals(1, board.items.size)
+        assertEquals(1, (board.items[0] as Stroke).pointCount)
     }
 
     @Test
@@ -58,8 +58,8 @@ class BoardControllerTest {
         controller.pointerUp(0)
         controller.pointerDown(0, 300.0, 300.0, 1000)
         controller.pointerUp(0)
-        assertEquals(Chalk.colors[0], board.strokes[0].color)
-        assertEquals(Chalk.colors[2], board.strokes[1].color)
+        assertEquals(Chalk.colors[0], (board.items[0] as Stroke).color)
+        assertEquals(Chalk.colors[2], (board.items[1] as Stroke).color)
     }
 
     @Test
@@ -70,7 +70,7 @@ class BoardControllerTest {
         move(0 to p(300.0, 1000.0), 1 to p(700.0, 1000.0))
         controller.pointerUp(1)
         controller.pointerUp(0)
-        assertTrue(board.strokes.isEmpty())
+        assertTrue(board.items.isEmpty())
         assertEquals(1.0, board.camera.zoomLog2, 1e-9)
     }
 
@@ -88,7 +88,7 @@ class BoardControllerTest {
         controller.pointerDown(0, 100.0, 100.0, 0)
         move(0 to p(300.0, 100.0))
         controller.pointerDown(1, 500.0, 500.0, 1000)
-        assertEquals(1, board.strokes.size)
+        assertEquals(1, board.items.size)
         assertFalse(controller.isDrawing)
     }
 
@@ -101,7 +101,7 @@ class BoardControllerTest {
         move(0 to p(50.0, 300.0))
         assertNull(controller.currentStroke)
         controller.pointerUp(0)
-        assertTrue(board.strokes.isEmpty())
+        assertTrue(board.items.isEmpty())
         // ...but the next touch draws again.
         controller.pointerDown(0, 10.0, 10.0, 5000)
         assertNotNull(controller.currentStroke)
@@ -131,7 +131,7 @@ class BoardControllerTest {
         controller.pointerDown(0, 100.0, 100.0, 0)
         move(0 to p(300.0, 100.0))
         controller.cancel()
-        assertTrue(board.strokes.isEmpty())
+        assertTrue(board.items.isEmpty())
         assertNull(controller.currentStroke)
     }
 
@@ -141,7 +141,7 @@ class BoardControllerTest {
         controller.pointerDown(0, 500.0, 1000.0, 0)
         move(0 to p(600.0, 1000.0))
         controller.pointerUp(0)
-        val stroke = board.strokes.single()
+        val stroke = (board.items.single() as Stroke)
         val placement = Placement.of(stroke, board.camera, controller.viewport)
         assertEquals(600.0, placement.mapX(stroke.points[2].toDouble(), stroke.points[3].toDouble()), 1e-3)
         assertEquals(1000.0, placement.mapY(stroke.points[2].toDouble(), stroke.points[3].toDouble()), 1e-3)
@@ -158,7 +158,7 @@ class BoardControllerTest {
         move(0 to p(420.0, 650.0))
         assertNull(controller.currentStroke)
         controller.pointerUp(0)
-        assertTrue(board.strokes.isEmpty())
+        assertTrue(board.items.isEmpty())
         // The point that was grabbed followed the finger.
         val now = board.camera.worldToScreen(grabbed, controller.viewport)
         assertEquals(420.0, now.x, 1e-6)
@@ -171,7 +171,7 @@ class BoardControllerTest {
         board.tool = Tool.PAN
         controller.pointerDown(0, 300.0, 400.0, 0)
         controller.pointerUp(0)
-        assertTrue(board.strokes.isEmpty())
+        assertTrue(board.items.isEmpty())
         assertEquals(Camera(), board.camera)
     }
 
@@ -204,6 +204,83 @@ class BoardControllerTest {
         board.tool = Tool.DRAW
         controller.pointerDown(0, 100.0, 100.0, 1000)
         controller.pointerUp(0)
-        assertEquals(1, board.strokes.size)
+        assertEquals(1, board.items.size)
+    }
+
+    @Test
+    fun `strokes use the board's thickness at the moment they start`() {
+        controller.density = 2f
+        board.thickness = 6f
+        controller.pointerDown(0, 100.0, 100.0, 0)
+        board.thickness = 1f
+        controller.pointerUp(0)
+        assertEquals(12f, (board.items.single() as Stroke).halfWidth, 0f)
+    }
+
+    @Test
+    fun `with the text tool a tap asks for typing and leaves no dot`() {
+        board.tool = Tool.TEXT
+        var tapped: ScreenPoint? = null
+        controller.onTextTap = { x, y -> tapped = p(x, y) }
+        controller.pointerDown(0, 300.0, 400.0, 0)
+        move(0 to p(302.0, 401.0))
+        controller.pointerUp(0, 120)
+        assertEquals(p(300.0, 400.0), tapped)
+        assertTrue(board.items.isEmpty())
+    }
+
+    @Test
+    fun `with the text tool writing becomes pending handwriting`() {
+        board.tool = Tool.TEXT
+        var written = 0
+        controller.onHandwriting = { written++ }
+        controller.pointerDown(0, 100.0, 100.0, 0)
+        move(0 to p(100.0, 160.0))
+        controller.pointerUp(0, 200)
+        assertEquals(1, written)
+        assertEquals(1, board.items.size)
+        assertEquals(board.items, controller.pendingHandwriting)
+    }
+
+    @Test
+    fun `a tap right next to fresh handwriting is a dot, like on an i`() {
+        board.tool = Tool.TEXT
+        var tapped = false
+        controller.onTextTap = { _, _ -> tapped = true }
+        controller.pointerDown(0, 100.0, 120.0, 0)
+        move(0 to p(100.0, 160.0))
+        controller.pointerUp(0, 200)
+        controller.pointerDown(0, 100.0, 100.0, 400)
+        controller.pointerUp(0, 450)
+        assertFalse(tapped)
+        assertEquals(2, controller.pendingHandwriting.size)
+        // Far away it is a tap again.
+        controller.pointerDown(0, 800.0, 1500.0, 900)
+        controller.pointerUp(0, 950)
+        assertTrue(tapped)
+    }
+
+    @Test
+    fun `handwriting that is taken is forgotten, and undone strokes are not pending`() {
+        board.tool = Tool.TEXT
+        controller.pointerDown(0, 100.0, 100.0, 0)
+        move(0 to p(100.0, 160.0))
+        controller.pointerUp(0, 200)
+        controller.pointerDown(0, 140.0, 100.0, 300)
+        move(0 to p(140.0, 160.0))
+        controller.pointerUp(0, 500)
+        board.undo()
+        assertEquals(1, controller.pendingHandwriting.size)
+        assertEquals(1, controller.takeHandwriting().size)
+        assertTrue(controller.pendingHandwriting.isEmpty())
+    }
+
+    @Test
+    fun `a touch starting tells the listener so recognition can wait`() {
+        var started = 0
+        controller.onTouchStarted = { started++ }
+        controller.pointerDown(0, 1.0, 1.0, 0)
+        controller.pointerDown(1, 50.0, 1.0, 10)
+        assertEquals(1, started)
     }
 }

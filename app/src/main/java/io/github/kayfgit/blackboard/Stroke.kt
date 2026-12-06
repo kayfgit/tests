@@ -15,20 +15,22 @@ import kotlin.math.sin
  * @property points local coordinates, interleaved as x0, y0, x1, y1, ...
  */
 class Stroke(
-    val color: Int,
-    val anchor: WorldPoint,
-    val zoomLog2: Double,
+    override val color: Int,
+    override val anchor: WorldPoint,
+    override val zoomLog2: Double,
     val halfWidth: Float,
     val points: FloatArray,
-) {
+) : Item {
+    /** Stroke points are stored along the board's own axes. */
+    override val rotation: Double get() = 0.0
+
     init {
         require(points.size >= 2 && points.size % 2 == 0) { "A stroke needs at least one point" }
     }
 
     val pointCount: Int get() = points.size / 2
 
-    /** Distance from the anchor to the farthest painted pixel, in local units. */
-    val radius: Float = run {
+    override val radius: Float = run {
         var farthest = 0f
         for (i in points.indices step 2) farthest = max(farthest, hypot(points[i], points[i + 1]))
         farthest + halfWidth

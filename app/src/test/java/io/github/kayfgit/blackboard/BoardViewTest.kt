@@ -114,7 +114,7 @@ class BoardViewTest {
         view.board.tool = Tool.PAN
         touch.stroke(200f to 200f, 200f to 250f, 200f to 300f)
         val moved = render()
-        assertEquals(1, view.board.strokes.size)
+        assertEquals(1, view.board.items.size)
         assertEquals(white, moved.at(200, 300))
         assertEquals(Color.BLACK, moved.at(200, 200))
     }
@@ -138,7 +138,7 @@ class BoardViewTest {
         assertEquals(2.0, view.board.camera.zoomLog2, 1e-3)
         assertEquals(white, zoomed.at(200, 207)) // 4x thicker now
         assertTrue(zoomed.count(white) > thinWhite)
-        assertEquals(1, view.board.strokes.size)
+        assertEquals(1, view.board.items.size)
     }
 
     @Test

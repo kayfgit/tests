@@ -27,6 +27,7 @@ class ToolbarViewTest {
             activity,
             Chalk.colors,
             onHand = { events += "hand" },
+            onText = { events += "text" },
             onColor = { events += "color ${Chalk.colors.indexOf(it)}" },
             onUndo = { events += "undo" },
         )

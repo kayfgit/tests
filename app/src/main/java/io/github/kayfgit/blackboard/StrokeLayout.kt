@@ -19,10 +19,10 @@ data class Placement(val x: Double, val y: Double, val ratio: Double, val rotati
     fun mapY(lx: Double, ly: Double) = y + ratio * (sin * lx + cos * ly)
 
     companion object {
-        fun of(stroke: Stroke, camera: Camera, viewport: Viewport): Placement {
-            val anchor = camera.worldToScreen(stroke.anchor, viewport)
-            val ratio = BigMath.scalb(1.0, camera.zoomLog2 - stroke.zoomLog2)
-            return Placement(anchor.x, anchor.y, ratio, camera.rotation)
+        fun of(item: Item, camera: Camera, viewport: Viewport): Placement {
+            val anchor = camera.worldToScreen(item.anchor, viewport)
+            val ratio = BigMath.scalb(1.0, camera.zoomLog2 - item.zoomLog2)
+            return Placement(anchor.x, anchor.y, ratio, camera.rotation + item.rotation)
         }
     }
 }
@@ -51,6 +51,9 @@ sealed interface Shape {
 
     /** The whole screen is inside the stroke. */
     data object FillScreen : Shape
+
+    /** Outlines filled together with the non-zero winding rule (so letters keep their holes). */
+    class Contours(val contours: List<FloatArray>) : Shape
 }
 
 /**
@@ -64,11 +67,11 @@ object StrokeLayout {
     /** Beyond this distance from the screen center (pixels) float paths lose sub-pixel precision. */
     const val FAST_LIMIT = 20_000.0
 
-    fun classify(stroke: Stroke, placement: Placement, viewport: Viewport): Visibility {
+    fun classify(item: Item, placement: Placement, viewport: Viewport): Visibility {
         if (!placement.ratio.isFinite() || !placement.x.isFinite() || !placement.y.isFinite()) {
             return Visibility.HIDDEN
         }
-        val radius = stroke.radius * placement.ratio
+        val radius = item.radius * placement.ratio
         if (radius < MIN_VISIBLE_RADIUS) return Visibility.HIDDEN
         val distance = Geometry.distanceToRect(
             placement.x,
@@ -117,6 +120,25 @@ object StrokeLayout {
             if (huge && cap(ax, ay, halfWidth, w, h, diagonal, shapes)) return listOf(Shape.FillScreen)
         }
         return shapes
+    }
+
+    /**
+     * The visible part of hugely magnified text: each glyph outline (local x, y pairs) is mapped
+     * to the screen in doubles and clipped to just around it, so floats stay precise.
+     */
+    fun preciseOutlines(contours: List<FloatArray>, placement: Placement, viewport: Viewport): Shape? {
+        val w = viewport.width.toDouble()
+        val h = viewport.height.toDouble()
+        val clipped = contours.mapNotNull { local ->
+            val screen = DoubleArray(local.size)
+            for (i in local.indices step 2) {
+                screen[i] = placement.mapX(local[i].toDouble(), local[i + 1].toDouble())
+                screen[i + 1] = placement.mapY(local[i].toDouble(), local[i + 1].toDouble())
+            }
+            val inside = Geometry.clipPolygon(screen, -EDGE, -EDGE, w + EDGE, h + EDGE)
+            if (inside.isEmpty()) null else FloatArray(inside.size) { inside[it].toFloat() }
+        }
+        return if (clipped.isEmpty()) null else Shape.Contours(clipped)
     }
 
     private fun normalSegment(
