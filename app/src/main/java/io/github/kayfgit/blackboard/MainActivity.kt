@@ -15,8 +15,10 @@ import android.view.WindowInsetsController
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -47,14 +49,22 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val worker: ExecutorService = Executors.newSingleThreadExecutor()
     private val readHandwriting = Runnable { readHandwriting() }
+    private val saveSoon = Runnable { save() }
+    private lateinit var store: BoardFile
     private var orientationListener: OrientationEventListener? = null
 
     @Volatile private var recognizer: Recognizer? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Survive anything that recreates the activity without killing the app (e.g. resizing in split screen).
-        board = lastNonConfigurationInstance as? Board ?: Board()
+        store = BoardFile(File(filesDir, BOARD_FILE))
+        // Survive anything that recreates the activity without killing the app (e.g. resizing in
+        // split screen); otherwise pick up where the person left off.
+        board = lastNonConfigurationInstance as? Board ?: loadBoard()
+        board.onChanged = {
+            handler.removeCallbacks(saveSoon)
+            handler.postDelayed(saveSoon, SAVE_AFTER_MS)
+        }
         boardView = BoardView(this, board).apply { onBoardChanged = ::showToolState }
         toolbar = ToolbarView(
             this,
@@ -168,16 +178,33 @@ class MainActivity : Activity() {
     override fun onPause() {
         orientationListener?.disable()
         editor.commit()
+        save()
         super.onPause()
     }
 
     override fun onDestroy() {
         handler.removeCallbacks(readHandwriting)
+        handler.removeCallbacks(saveSoon)
         worker.shutdown()
         super.onDestroy()
     }
 
     override fun onRetainNonConfigurationInstance(): Any = board
+
+    private fun loadBoard(): Board = try {
+        store.load()?.let(Board::from) ?: Board()
+    } catch (_: UnreadableBoardException) {
+        // Keep the unreadable file for later rather than overwriting it, and start afresh.
+        store.setAside()
+        Board()
+    }
+
+    /** Saves the board now, off the main thread. Saves happen one at a time, in order. */
+    fun save() {
+        handler.removeCallbacks(saveSoon)
+        val snapshot = board.snapshot(BoardStore.MAX_STEPS)
+        saver.execute { runCatching { store.save(snapshot) } }
+    }
 
     /** The phone turned (OrientationEventListener degrees): turn the icons, not the board. */
     fun onDeviceOrientation(orientation: Int) {
@@ -358,10 +385,22 @@ class MainActivity : Activity() {
         intArrayOf(insets.stableInsetLeft, insets.stableInsetRight, insets.stableInsetBottom)
     }
 
-    private companion object {
-        const val GAP_DP = 12f
-        const val TURN_MS = 220L
+    companion object {
+        private const val GAP_DP = 12f
+        private const val TURN_MS = 220L
         const val HANDWRITING_PAUSE_MS = 1000L
+
+        /** Saving waits for this pause in changes, so drawing quickly doesn't write on every stroke. */
+        const val SAVE_AFTER_MS = 1500L
+        const val BOARD_FILE = "board.bin"
+
+        /** One saver for the whole app, so an old and a new activity never write at the same time. */
+        private val saver: ExecutorService = Executors.newSingleThreadExecutor()
+
+        /** Waits for saves already asked for to finish (for tests). */
+        fun waitForSaves() {
+            saver.submit {}.get(10, TimeUnit.SECONDS)
+        }
         const val MODEL = "handwriting.bin"
     }
 }

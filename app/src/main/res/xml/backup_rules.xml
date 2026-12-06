@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 11 and older: back up nothing (the app keeps nothing on disk anyway). -->
+<!-- Android 11 and older: back up nothing. The board is saved on the phone only. -->
 <full-backup-content>
     <exclude domain="root" path="." />
     <exclude domain="file" path="." />

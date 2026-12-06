@@ -14,10 +14,13 @@ enum class Tool {
     TEXT,
 }
 
-/** Everything on the board and the state of the tools; kept across activity recreation. */
+/** Everything on the board and the state of the tools; kept across activity recreation and saved. */
 class Board {
     private val content = ArrayList<Item>()
-    private val history = ArrayList<Change>()
+    private val history = ArrayList<Step>()
+
+    /** Called after every change to what is on the board (not for camera or tool changes). */
+    var onChanged: () -> Unit = {}
 
     /** Strokes and text, bottom to top. */
     val items: List<Item> get() = content
@@ -43,7 +46,8 @@ class Board {
 
     fun add(item: Item) {
         content += item
-        history += Change(removed = emptyList(), added = item)
+        history += Step(removed = emptyList(), added = item)
+        onChanged()
     }
 
     /**
@@ -55,7 +59,8 @@ class Board {
         if (removed.isEmpty() && new == null) return
         for ((index, _) in removed.asReversed()) content.removeAt(index)
         if (new != null) content.add(removed.firstOrNull()?.first ?: content.size, new)
-        history += Change(removed, new)
+        history += Step(removed, new)
+        onChanged()
     }
 
     /** Takes back the last change: a stroke, a text, an edit or a conversion. False if there was none. */
@@ -63,6 +68,7 @@ class Board {
         val change = history.removeLastOrNull() ?: return false
         change.added?.let { added -> content.removeAt(content.indexOfFirst { it === added }) }
         for ((index, item) in change.removed) content.add(index, item)
+        onChanged()
         return true
     }
 
@@ -71,12 +77,45 @@ class Board {
         camera = Camera()
     }
 
+    /**
+     * An unchanging copy of everything worth keeping, with at most the last [maxSteps] undo steps.
+     * Items are immutable, so the copy can be saved off the main thread.
+     */
+    fun snapshot(maxSteps: Int = Int.MAX_VALUE) = Snapshot(
+        items = content.toList(),
+        steps = history.takeLast(maxSteps),
+        camera = camera,
+        color = color,
+        thickness = thickness,
+        toolsVisible = toolsVisible,
+    )
+
     /** One undoable step: items removed (with where they were) and the item added. */
-    private class Change(val removed: List<Pair<Int, Item>>, val added: Item?)
+    class Step(val removed: List<Pair<Int, Item>>, val added: Item?)
+
+    /** What [snapshot] returns and [from] restores. Steps refer to the very item objects in [items]. */
+    class Snapshot(
+        val items: List<Item>,
+        val steps: List<Step>,
+        val camera: Camera,
+        val color: Int,
+        val thickness: Float,
+        val toolsVisible: Boolean,
+    )
 
     companion object {
         const val DEFAULT_THICKNESS = 2.5f
         const val MIN_THICKNESS = 0.75f
         const val MAX_THICKNESS = 16f
+
+        /** A board as it was when [snapshot] was taken; the tool starts as drawing. */
+        fun from(snapshot: Snapshot) = Board().apply {
+            content += snapshot.items
+            history += snapshot.steps
+            camera = snapshot.camera
+            color = snapshot.color
+            thickness = snapshot.thickness
+            toolsVisible = snapshot.toolsVisible
+        }
     }
 }

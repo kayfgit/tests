@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app keeps nothing on disk, and nothing should ever leave the device. -->
+<!-- The board is saved on the phone only: it must never leave the device. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />
