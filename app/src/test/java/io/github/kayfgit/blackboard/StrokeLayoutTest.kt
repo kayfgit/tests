@@ -1,8 +1,11 @@
 package io.github.kayfgit.blackboard
 
 import java.math.BigDecimal
+import kotlin.math.PI
+import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -115,5 +118,62 @@ class StrokeLayoutTest {
                 )
             }
         }
+    }
+
+    // Outlines (text)
+
+    /** A square ring: outer square 0..10 clockwise, hole 3..7 the other way round. */
+    private val ring = listOf(
+        floatArrayOf(0f, 0f, 10f, 0f, 10f, 10f, 0f, 10f),
+        floatArrayOf(3f, 3f, 3f, 7f, 7f, 7f, 7f, 3f),
+    )
+    private val screen = Viewport(400, 400)
+
+    @Test
+    fun `outlines map to the screen with holes kept`() {
+        val shape = StrokeLayout.preciseOutlines(ring, Placement(100.0, 100.0, 10.0, 0.0), screen)!!
+        assertTrue(shape.paints(110.0, 110.0))
+        assertTrue(shape.paints(190.0, 190.0))
+        assertFalse("the hole", shape.paints(150.0, 150.0))
+        assertFalse(shape.paints(90.0, 150.0))
+        assertFalse(shape.paints(210.0, 150.0))
+    }
+
+    @Test
+    fun `outlines turn with the placement`() {
+        val shape = StrokeLayout.preciseOutlines(ring, Placement(200.0, 200.0, 10.0, PI / 2), screen)!!
+        // A quarter turn clockwise around the anchor: local (1, 5) lands at (150, 210).
+        assertTrue(shape.paints(150.0, 210.0))
+        assertFalse(shape.paints(250.0, 210.0))
+    }
+
+    @Test
+    fun `magnified a trillion times, outlines are clipped to the screen exactly`() {
+        // The ring's left edge (x = 0) sits exactly in the middle of the screen.
+        val ratio = 1e12
+        val shape = StrokeLayout.preciseOutlines(ring, Placement(200.0, 200.0 - 1.5 * ratio, ratio, 0.0), screen)
+            as Shape.Contours
+        assertTrue(shape.contours.all { c -> c.all { abs(it) < 1000f } })
+        assertTrue(shape.paints(201.0, 10.0))
+        assertTrue(shape.paints(399.0, 390.0))
+        assertFalse(shape.paints(199.0, 200.0))
+    }
+
+    @Test
+    fun `magnified into the hole there is nothing to paint on screen`() {
+        val ratio = 1e12
+        val shape = StrokeLayout.preciseOutlines(
+            ring,
+            Placement(200.0 - 5 * ratio, 200.0 - 5 * ratio, ratio, 0.0),
+            screen,
+        )
+        val paints =
+            shape != null && (0..400 step 40).any { x -> (0..400 step 40).any { y -> shape.paints(x + 0.5, y + 0.5) } }
+        assertFalse(paints)
+    }
+
+    @Test
+    fun `outlines off screen give nothing`() {
+        assertNull(StrokeLayout.preciseOutlines(ring, Placement(5000.0, 100.0, 10.0, 0.0), screen))
     }
 }

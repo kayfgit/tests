@@ -211,6 +211,109 @@ class BoardViewTest {
         assertEquals(Color.BLACK, bitmap.at(200, 220))
     }
 
+    // Text
+
+    /** "I" in [color] with its top-left at screen (x, y), [size] px, at the current camera. */
+    private fun placeText(
+        text: String,
+        x: Double = 150.0,
+        y: Double = 100.0,
+        size: Float = 200f,
+        rotation: Double = 0.0,
+    ) = TextStyle.text(
+        white,
+        view.board.camera.screenToWorld(x, y, Viewport(W, H)),
+        view.board.camera.zoomLog2,
+        rotation - view.board.camera.rotation,
+        size,
+        text,
+    ).also { view.board.add(it) }
+
+    /** Middle of the inked run on row [y] of [bitmap]. */
+    private fun inkMiddle(bitmap: Bitmap, y: Int): Int {
+        val xs = (0 until W).filter { bitmap.at(it, y) == white }
+        assertTrue("ink on row $y", xs.isNotEmpty())
+        return (xs.first() + xs.last()) / 2
+    }
+
+    @Test
+    fun `text shows inside its box and nowhere else`() {
+        val text = placeText("I")
+        val bitmap = render()
+        val right = 150 + text.width.toInt()
+        val bottom = 100 + text.height.toInt()
+        var inside = 0
+        for (y in 0 until H) {
+            for (x in 0 until W) {
+                if (bitmap.at(x, y) != white) continue
+                assertTrue("ink at $x,$y", x in 148..right + 2 && y in 98..bottom + 2)
+                inside++
+            }
+        }
+        assertTrue("an I this big has plenty of ink: $inside", inside > 1000)
+    }
+
+    @Test
+    fun `text turns with its rotation`() {
+        placeText("I", x = 300.0, y = 100.0, rotation = Math.PI / 2)
+        val bitmap = render()
+        // Turned a quarter clockwise around its top-left, the box now lies to the left of and below that corner.
+        val ink = (0 until H).flatMap { y -> (0 until W).filter { bitmap.at(it, y) == white }.map { it to y } }
+        assertTrue(ink.isNotEmpty())
+        assertTrue(ink.all { (x, y) -> x <= 302 && y >= 98 })
+    }
+
+    @Test
+    fun `text being edited is hidden`() {
+        view.hiddenItem = placeText("I")
+        assertEquals(W * H, render().count(Color.BLACK))
+    }
+
+    @Test
+    fun `zoomed in a trillion times into a letter the screen is all chalk`() {
+        placeText("I")
+        val middleY = 100 + 120
+        val middleX = inkMiddle(render(), middleY)
+        val inside = view.board.camera.screenToWorld(middleX + 0.5, middleY + 0.5, Viewport(W, H))
+        view.board.camera = Camera(inside.x, inside.y, 40.0, 0.7)
+        assertEquals(W * H, render().count(white))
+    }
+
+    @Test
+    fun `zoomed in a trillion times onto the edge of a letter, ink stops at the edge`() {
+        placeText("I")
+        val middleY = 100 + 120
+        val viewport = Viewport(W, H)
+        val left = (0 until W).first { render().at(it, middleY) == white }
+        // Zoom in 64 times at a time, each time re-centring on the edge of the stem.
+        var edge = view.board.camera.screenToWorld(left.toDouble(), middleY.toDouble(), viewport)
+        for (zoom in 6..60 step 6) {
+            view.board.camera = Camera(edge.x, edge.y, zoom.toDouble(), 0.0)
+            val bitmap = render()
+            val column = (0 until W).first { bitmap.at(it, H / 2) == white }
+            edge = view.board.camera.screenToWorld(column.toDouble(), H / 2.0, viewport)
+        }
+        view.board.camera = Camera(edge.x, edge.y, 40.0, 0.0)
+        val zoomed = render()
+        assertEquals(Color.BLACK, zoomed.at(50, 200))
+        assertEquals(white, zoomed.at(350, 200))
+        assertEquals(Color.BLACK, zoomed.at(190, 10))
+        assertEquals(white, zoomed.at(210, 390))
+    }
+
+    @Test
+    fun `text typed 2^5000 times zoomed in reappears when zoomed back`() {
+        val deep = Camera(BigDecimal("0.25"), BigDecimal("-0.5"), 5000.0, 0.4)
+        view.board.camera = deep
+        placeText("I")
+        val inked = render().count(white)
+        assertTrue(inked > 1000)
+        view.board.camera = Camera()
+        assertEquals(W * H, render().count(Color.BLACK))
+        view.board.camera = deep
+        assertEquals(inked.toDouble(), render().count(white).toDouble(), inked * 0.02)
+    }
+
     private companion object {
         const val W = 400
         const val H = 400
