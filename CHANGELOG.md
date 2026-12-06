@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-06
+
+**TL;DR**
+
+- Your board is now kept on your phone: close the app, come back, and everything is where you left it, even undo.
+- It never leaves the phone: no account, no cloud, no backups, and still no permissions.
+- New people get a short, skippable welcome that shows each feature on the real buttons.
+
+### Added
+
+- The board is saved on the phone: drawings, text, where you were looking, the chalk and its
+  thickness, whether the tools are hidden, and the last 1000 undo steps. It saves a moment after
+  you stop drawing and whenever you leave the app, in the background, and opens right where you
+  left off.
+- Saving can't damage your board: each save fully replaces the last or not at all. If a saved
+  board can't be read, it is kept aside (never overwritten) and the app opens on a fresh board.
+- A welcome on first launch: five short steps with a small chalk animation each, spotlighting the
+  buttons they explain. Next (or a tap anywhere) moves on; Skip or Back ends it; it shows once.
+  It works with screen readers, and with animations turned off.
+
+### Changed
+
+- The app now opens in drawing mode; the last chalk, thickness and view are restored.
+
 ## [1.2.1] - 2026-12-06
 
 ### Fixed
@@ -94,7 +118,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   warnings as errors, GitHub Actions CI, and a tag-triggered release workflow that publishes the
   signed APK with these notes.
 
-[Unreleased]: https://github.com/kayfgit/tests/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/kayfgit/tests/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/kayfgit/tests/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/kayfgit/tests/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kayfgit/tests/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/kayfgit/tests/compare/v1.0.0...v1.1.0

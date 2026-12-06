@@ -6,6 +6,7 @@
 - Two fingers move, zoom and turn the board, and the zoom never runs out. A hand button lets one
   finger move the board, undo takes things back, and a home button finds your way back.
 - Pick your chalk's thickness, type text, or write in print and let it turn into text.
+- Your board is kept on your phone between launches, and nothing ever leaves it.
 - No ads, no menus, no accounts, no internet, even for reading handwriting. It asks for no permissions at all.
 - To install it, download the APK from the [Releases](../../releases) page and open it on your phone.
 
@@ -33,8 +34,13 @@
 
 The board stays still when you turn the phone; only the buttons turn to face you.
 
-The drawing lives in memory: it survives split screen and similar changes, and is gone when the
-app is closed or Android removes it from memory.
+The board is saved on the phone as you go and when you leave the app, and opens where you left
+off, undo included (the last 1000 steps). It is stored in the app's private storage: no other app
+can read it, it is not backed up to any cloud, and uninstalling the app deletes it.
+
+The first time you open the app, a short welcome walks through the features. Skip it any time.
+
+![The welcome, pointing out the chalks](docs/welcome.png)
 
 ### About handwriting
 
@@ -73,11 +79,15 @@ Requires Android 8.0 (API 26) or newer.
   in [`tools/handwriting`](tools/handwriting/README.md), with accuracy figures.
 - **Turning icons**: the activity is portrait-only; an orientation listener (with hysteresis)
   turns the buttons, and text written sideways is placed upright for the writer.
+- **Saving** (`BoardStore`, `BoardFile`): a compact binary file in the app's private storage,
+  written atomically on a background thread 1.5 s after the last change and when the app is left.
+  Items are stored once and referred to by index, so undo steps survive. Unreadable files are set
+  aside, never overwritten; a history that doesn't match the drawing is dropped, never the drawing.
 - **Gestures** live in `BoardController`, which is free of Android types and fully unit-tested.
 
 | File | What it does |
 | --- | --- |
-| `MainActivity.kt` | Full-screen window: board, tools, thickness slider, turning icons, handwriting |
+| `MainActivity.kt` | Full-screen window: board, tools, thickness slider, turning icons, handwriting, saving, welcome |
 | `BoardView.kt` | Forwards touches to the controller and draws |
 | `BoardController.kt` | One finger draws (or pans with the hand); two fingers pan, zoom and rotate |
 | `Board.kt` | Items, camera, tool, color and thickness; undo and home |
@@ -85,6 +95,8 @@ Requires Android 8.0 (API 26) or newer.
 | `TextEditor.kt` | Typing and editing text in place |
 | `ThicknessView.kt` | The thickness slider |
 | `Turn.kt` | Which way is up for the icons |
+| `BoardStore.kt` / `BoardFile.kt` | The saved board's format, and saving it safely |
+| `WelcomeView.kt` / `WelcomeArt.kt` | The first-launch welcome and its little animations |
 | `HandwritingNet.kt` / `Recognizer.kt` | Reading handwriting |
 | `Camera.kt` / `BigMath.kt` | Exact, unbounded screen-to-world maths |
 | `Stroke.kt` | Stroke storage and building from touch samples |
