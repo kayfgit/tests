@@ -1,0 +1,8 @@
+# Everything needed to rebuild the model (see README.md).
+numpy==2.5.5
+torch==2.15.0
+pillow==13.0.0
+scikit-image==0.26.0
+scipy==1.18.1
+fonttools==4.69.1
+brotli==1.2.1

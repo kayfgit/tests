@@ -13,6 +13,33 @@ permissions:
   contents: read
 
 jobs:
+  handwriting-tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: tools/handwriting
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - run: pip install -r requirements-dev.txt
+
+      - name: Format check (ruff)
+        run: ruff format --check .
+
+      - name: Lint (ruff)
+        run: ruff check .
+
+      - name: Type check (mypy)
+        run: mypy .
+
+      - name: Tests (pytest)
+        run: pytest -q
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30

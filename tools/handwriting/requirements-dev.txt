@@ -1,0 +1,5 @@
+# Formatter, linter, type checker and tests (what CI runs).
+numpy==2.5.5
+ruff==0.17.6
+mypy==2.4.1
+pytest==9.2.0
