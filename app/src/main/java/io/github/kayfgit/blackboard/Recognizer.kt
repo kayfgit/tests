@@ -46,7 +46,8 @@ class Recognizer(private val classes: String, private val classify: (FloatArray)
     fun recognize(strokes: List<DoubleArray>): RecognizedText? {
         if (strokes.isEmpty()) return null
         val boxes = strokes.map(::boxOf)
-        val typical = median(boxes.map { it.size }).coerceAtLeast(1.0)
+        // Upper quartile, not the median: in "iii" half the strokes are dots.
+        val typical = percentile(boxes.map { it.size }, 0.75).coerceAtLeast(1.0)
         val lines = splitLines(strokes.indices.toList(), boxes, typical)
         val texts = ArrayList<String>()
         var first: Triple<Double, Double, Double>? = null
@@ -104,14 +105,16 @@ class Recognizer(private val classes: String, private val classify: (FloatArray)
             while (parent.getValue(r) != r) r = parent.getValue(r)
             return r
         }
+        // Thin strokes (the stem of an i, its dot) count as at least this wide, so a dot right
+        // above a perfectly straight stem still overlaps it.
         val minWidth = SKINNY * lineHeight
+        fun left(i: Int) = min(boxes[i].left, boxes[i].centerX - minWidth / 2)
+        fun right(i: Int) = max(boxes[i].right, boxes[i].centerX + minWidth / 2)
         for (a in line) {
             for (b in line) {
                 if (a >= b) continue
-                val ba = boxes[a]
-                val bb = boxes[b]
-                val overlap = min(ba.right, bb.right) - max(ba.left, bb.left)
-                val narrower = max(min(ba.width, bb.width), minWidth)
+                val overlap = min(right(a), right(b)) - max(left(a), left(b))
+                val narrower = min(right(a) - left(a), right(b) - left(b))
                 if (overlap >= GLYPH_OVERLAP * narrower) parent[root(a)] = root(b)
             }
         }
@@ -171,19 +174,28 @@ class Recognizer(private val classes: String, private val classify: (FloatArray)
         return Triple(baseline, capHeight, reference)
     }
 
-    /** In a mostly-digit word, look-alike letters become digits, and the other way round. */
+    /**
+     * A mostly-digit word is a number: each character becomes its likeliest digit. In other words,
+     * digits that look like letters become those letters.
+     */
     private fun fixDigitsAndLetters(glyphs: List<Glyph>) {
         for (word in words(glyphs)) {
             val readable = word.filter { it.scores.isNotEmpty() }
             if (readable.isEmpty()) continue
-            val digits = readable.count { it.char.isDigit() }
-            val mostlyDigits = digits * 2 > readable.size
+            val digits = readable.count { it.char.isDigit() || it.char in TO_DIGIT }
+            val strongDigits = readable.count { it.char.isDigit() }
+            val number = readable.size > 1 && strongDigits * 2 >= readable.size && digits * 2 > readable.size
             for (glyph in readable) {
-                val swap = if (mostlyDigits) TO_DIGIT[glyph.char] else TO_LETTER[glyph.char]
-                if (swap != null && (readable.size > 1 || !mostlyDigits)) glyph.char = swap
+                if (number) {
+                    glyph.char = classes[digitIndices.maxBy { glyph.scores[it] }]
+                } else if (readable.size > 1 || !glyph.char.isDigit()) {
+                    TO_LETTER[glyph.char]?.let { glyph.char = it }
+                }
             }
         }
     }
+
+    private val digitIndices = classes.indices.filter { classes[it].isDigit() }
 
     /** Gap wider than this (pixels) between characters is a space; set per line. */
     private var gapThreshold = 0.0
@@ -256,10 +268,10 @@ class Recognizer(private val classes: String, private val classify: (FloatArray)
         private const val X_HEIGHT = "aemnr"
         private const val SAME_SHAPE = "ckopsuvwxz"
         private const val DESCENDERS = "gjpqy,"
-        private val TO_DIGIT = mapOf(
-            'o' to '0', 'O' to '0', 'D' to '0', 'l' to '1', 'I' to '1', 'z' to '2', 's' to '5',
-            'S' to '5', 'B' to '8', 'g' to '9', 'q' to '9', 'b' to '6', 'G' to '6',
-        )
+
+        /** Letters that are often a digit written quickly. */
+        private const val TO_DIGIT = "oODlIzsSBgqbGT"
+
         private val TO_LETTER = mapOf('0' to 'o', '1' to 'l', '5' to 's', '2' to 'z', '8' to 'B')
 
         /** Draws a glyph's strokes into the network's 28x28 input, like tools/handwriting/raster.py. */

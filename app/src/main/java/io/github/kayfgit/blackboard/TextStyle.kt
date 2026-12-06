@@ -8,6 +8,9 @@ object TextStyle {
     /** Font size for text typed at a given chalk thickness (both in the same units). */
     const val SIZE_PER_THICKNESS = 8f
 
+    /** Cap height of a typical sans-serif, as a fraction of font size, if the font can't say. */
+    private const val TYPICAL_CAP_HEIGHT = 0.71f
+
     fun paint(): Paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
         typeface = Typeface.create("sans-serif", Typeface.NORMAL)
     }
@@ -22,10 +25,10 @@ object TextStyle {
 
     /** Cap height as a fraction of font size: used to size recognized text like the handwriting. */
     fun capHeightRatio(paint: Paint = paint()): Float {
-        paint.textSize = 100f
+        val measuring = Paint(paint).apply { textSize = 100f }
         val bounds = android.graphics.Rect()
-        paint.getTextBounds("H", 0, 1, bounds)
-        return bounds.height() / 100f
+        measuring.getTextBounds("H", 0, 1, bounds)
+        return if (bounds.height() > 0) bounds.height() / 100f else TYPICAL_CAP_HEIGHT
     }
 
     fun text(color: Int, anchor: WorldPoint, zoomLog2: Double, rotation: Double, size: Float, text: String): TextItem {

@@ -8,6 +8,8 @@ import android.os.Looper
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import java.math.BigDecimal
+import kotlin.math.cos
+import kotlin.math.sin
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -19,8 +21,10 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h780dp")
 class MainActivityTest {
     private val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
@@ -315,5 +319,101 @@ class MainActivityTest {
         type("Sideways")
         val text = activity.board.items.single() as TextItem
         assertEquals(Math.toRadians(270.0), text.rotation + activity.board.camera.rotation, 1e-9)
+    }
+
+    // Handwriting to text
+
+    /** Writes [text] in printed capitals across the screen centre, turned by [turn] degrees. */
+    private fun write(text: String, turn: Int = 0) {
+        val viewport = activity.boardView.controller.viewport
+        val angle = Math.toRadians(turn.toDouble())
+        val touch = Touch(activity.boardView)
+        for (stroke in Handwriting.write(text, x = -100.0, baseline = 25.0, size = 50.0)) {
+            val points = (0 until stroke.size / 2).map { i ->
+                val u = stroke[2 * i]
+                val v = stroke[2 * i + 1]
+                (viewport.centerX + cos(angle) * u - sin(angle) * v).toFloat() to
+                    (viewport.centerY + sin(angle) * u + cos(angle) * v).toFloat()
+            }
+            touch.stroke(*points.toTypedArray())
+        }
+    }
+
+    /** Lets the pause pass and waits for the recogniser, which runs off the main thread. */
+    private fun pauseAndRead() {
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(1100))
+        repeat(200) {
+            looper.idle()
+            if (activity.board.items.any { it is TextItem }) return
+            Thread.sleep(25)
+        }
+    }
+
+    @Test
+    fun `with the text tool, handwriting turns into text where it was written`() {
+        activity.toolbar.swatches[2].performClick()
+        activity.toolbar.text.performClick()
+        write("HELLO")
+        assertEquals(8, activity.board.items.size)
+        pauseAndRead()
+        val text = activity.board.items.single() as TextItem
+        assertEquals("HELLO", text.text)
+        assertEquals(Chalk.colors[2], text.color)
+        val viewport = activity.boardView.controller.viewport
+        val placement = Placement.of(text, activity.board.camera, viewport)
+        val paint = TextStyle.paint().apply { textSize = text.size }
+        assertEquals(
+            "capitals as tall as written",
+            50.0,
+            text.size * TextStyle.capHeightRatio(paint) * placement.ratio,
+            1.0,
+        )
+        assertEquals("starts where the writing started", viewport.centerX - 100, placement.x, 6.0)
+        val baseline = placement.y - paint.fontMetrics.ascent * placement.ratio
+        assertEquals("sits on the same line", viewport.centerY + 25, baseline, 2.0)
+        // One undo brings the handwriting back.
+        activity.toolbar.undo.performClick()
+        assertEquals(8, activity.board.items.size)
+        assertTrue(activity.board.items.all { it is Stroke })
+    }
+
+    @Test
+    fun `writing sideways reads sideways`() {
+        activity.onDeviceOrientation(90)
+        activity.toolbar.text.performClick()
+        write("147", turn = activity.iconTurn)
+        pauseAndRead()
+        val text = activity.board.items.single() as TextItem
+        assertEquals("147", text.text)
+        assertEquals(Math.toRadians(activity.iconTurn.toDouble()), text.rotation + activity.board.camera.rotation, 1e-9)
+    }
+
+    @Test
+    fun `while the person keeps writing nothing is read`() {
+        activity.toolbar.text.performClick()
+        write("HE")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
+        write("LLO")
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(700))
+        Thread.sleep(300)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(activity.board.items.all { it is Stroke })
+    }
+
+    @Test
+    fun `leaving the text tool reads what was written right away`() {
+        activity.toolbar.text.performClick()
+        write("TEA")
+        activity.toolbar.text.performClick()
+        pauseAndRead()
+        assertEquals("TEA", (activity.board.items.single() as TextItem).text)
+    }
+
+    @Test
+    fun `ordinary drawing is never turned into text`() {
+        write("HELLO")
+        pauseAndRead()
+        assertTrue(activity.board.items.all { it is Stroke })
     }
 }
