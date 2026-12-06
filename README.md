@@ -3,11 +3,12 @@
 **TL;DR**
 
 - An Android app that is just a black board: pick a chalk color and draw with your finger.
-- Two fingers move, zoom and turn the board, and the zoom never runs out.
+- Two fingers move, zoom and turn the board, and the zoom never runs out. A hand button lets one
+  finger move the board, undo takes back strokes, and a home button finds your way back.
 - No ads, no menus, no accounts, no internet. It asks for no permissions at all.
 - To install it, download the APK from the [Releases](../../releases) page and open it on your phone.
 
-![A drawing, then the same drawing zoomed in and rotated](docs/screenshot.png)
+![The board with its toolbar, and with the tools hidden](docs/screenshot.png)
 
 ## Using it
 
@@ -16,6 +17,10 @@
 | Drag one finger | Draw |
 | Tap | Make a dot |
 | Tap a color at the bottom | Pick up that chalk (black works as an eraser) |
+| Tap the hand (left of the colors) | Make one finger move the board instead of drawing; tap again or pick a color to draw again |
+| Tap undo (right of the colors) | Take back the last stroke; keep tapping to go further back |
+| Tap the house | Go back to the middle of the board, unzoomed and upright |
+| Tap the arrow above the toolbar | Hide or show the tools |
 | Drag two fingers | Move the board |
 | Pinch / spread two fingers | Zoom out / in, with no limit |
 | Twist two fingers | Rotate the board, freely |
@@ -32,7 +37,7 @@ Requires Android 8.0 (API 26) or newer.
 
 ## How it works
 
-- **Kotlin, one custom `View`, no libraries.** The app has zero runtime dependencies, which keeps
+- **Kotlin, plain Android views, no libraries.** The app has zero runtime dependencies, which keeps
   the APK around 40 KB and means nothing in it can show ads or go online.
 - **Infinite zoom.** The camera stores its position as `BigDecimal`s and its zoom as `log2(scale)`,
   so neither runs out of range. Each stroke stores an exact anchor point plus small float offsets in
@@ -49,12 +54,15 @@ Requires Android 8.0 (API 26) or newer.
 | --- | --- |
 | `MainActivity.kt` | Full-screen window with the board and the color strip |
 | `BoardView.kt` | Forwards touches to the controller and draws |
-| `BoardController.kt` | One finger draws; two fingers pan, zoom and rotate |
+| `BoardController.kt` | One finger draws (or pans with the hand); two fingers pan, zoom and rotate |
+| `Board.kt` | Strokes, camera, tool and color; undo and home |
 | `Camera.kt` / `BigMath.kt` | Exact, unbounded screen-to-world maths |
 | `Stroke.kt` | Stroke storage and building from touch samples |
 | `StrokeLayout.kt` / `Geometry.kt` | Culling and precise clipping for rendering |
 | `BoardRenderer.kt` | Paints strokes on the canvas |
-| `PaletteView.kt` | The strip of chalk colors |
+| `ToolbarView.kt` | Hand, chalk colors and undo, sized to fit the screen |
+| `RoundButton.kt` | The round buttons used everywhere |
+| `Chalk.kt` | The chalk colors and their spoken names |
 
 ## Developing
 

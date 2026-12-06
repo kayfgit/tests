@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-06
+
+**TL;DR**
+
+- New hand button left of the colors: while it's on, your finger moves the board instead of drawing.
+- New undo button right of the colors: takes back your last stroke, and can keep going back.
+- The tools can be hidden for a clean board, and a home button jumps back to where the board starts.
+- Fixed: on narrow phones the colors used to run off the edges of the screen.
+
+### Added
+
+- Hand tool: one finger pans the board without drawing; two fingers still zoom and rotate.
+  Picking a color puts the hand down again.
+- Undo: takes back the last stroke (drawing or erasing), all the way back to an empty board.
+  It is greyed out when there is nothing to undo.
+- Hide/show button for the tools, above the right end of the toolbar. When hidden, only that
+  button stays on screen.
+- Home button: back to the middle of the board (0, 0) at the starting zoom, upright.
+- Screen-reader names for every button and color.
+- The tool, color and hidden/shown state survive the activity being recreated, like the drawing.
+
+### Fixed
+
+- The color strip was 386dp wide, wider than 360dp phones; the toolbar now shrinks its buttons to fit.
+- The toolbar and buttons now stay clear of a side navigation bar or cutout in landscape.
+
 ## [1.0.0] - 2026-12-06
 
 **TL;DR**
@@ -27,5 +53,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   warnings as errors, GitHub Actions CI, and a tag-triggered release workflow that publishes the
   signed APK with these notes.
 
-[Unreleased]: https://github.com/kayfgit/tests/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/kayfgit/tests/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/kayfgit/tests/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/kayfgit/tests/releases/tag/v1.0.0
