@@ -2,5 +2,19 @@
 <resources>
     <string name="app_name">Blackboard</string>
     <string name="board_description">Blackboard. Draw with one finger; pinch, drag and twist with two fingers to zoom, move and rotate.</string>
-    <string name="palette_description">Chalk colors</string>
+    <string name="hand">Hand: move the board without drawing</string>
+    <string name="undo">Undo</string>
+    <string name="home">Back to the start of the board</string>
+    <string name="hide_tools">Hide tools</string>
+    <string name="show_tools">Show tools</string>
+    <string name="chalk">Chalk</string>
+    <string name="chalk_white">White chalk</string>
+    <string name="chalk_yellow">Yellow chalk</string>
+    <string name="chalk_orange">Orange chalk</string>
+    <string name="chalk_red">Red chalk</string>
+    <string name="chalk_pink">Pink chalk</string>
+    <string name="chalk_purple">Purple chalk</string>
+    <string name="chalk_blue">Blue chalk</string>
+    <string name="chalk_green">Green chalk</string>
+    <string name="chalk_eraser">Black chalk (eraser)</string>
 </resources>
