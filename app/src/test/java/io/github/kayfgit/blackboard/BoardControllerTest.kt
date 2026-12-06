@@ -283,4 +283,21 @@ class BoardControllerTest {
         controller.pointerDown(1, 50.0, 1.0, 10)
         assertEquals(1, started)
     }
+
+    @Test
+    fun `it says when the last finger leaves, or the system takes the touch away`() {
+        var ended = 0
+        controller.onTouchEnded = { ended++ }
+        controller.pointerDown(0, 10.0, 10.0, 0)
+        controller.pointerDown(1, 50.0, 50.0, 10)
+        assertTrue(controller.isTouched)
+        controller.pointerUp(1, 20)
+        assertEquals("one finger is still down", 0, ended)
+        controller.pointerUp(0, 30)
+        assertEquals(1, ended)
+        assertFalse(controller.isTouched)
+        controller.pointerDown(0, 10.0, 10.0, 40)
+        controller.cancel()
+        assertEquals(2, ended)
+    }
 }

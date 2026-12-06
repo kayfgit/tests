@@ -26,6 +26,9 @@ class BoardController(private val board: Board) {
     /** A finger touched the board (used to pause handwriting recognition). */
     var onTouchStarted: () -> Unit = {}
 
+    /** The last finger left the board, or the system took the touch away. */
+    var onTouchEnded: () -> Unit = {}
+
     /** With the text tool: a tap at this screen point, away from fresh handwriting. */
     var onTextTap: (x: Double, y: Double) -> Unit = { _, _ -> }
 
@@ -45,6 +48,9 @@ class BoardController(private val board: Board) {
     val currentStroke: Stroke? get() = builder?.build()
 
     val isDrawing: Boolean get() = mode == Mode.DRAWING
+
+    /** Whether any finger is on the board. */
+    val isTouched: Boolean get() = pointers.isNotEmpty()
 
     /** Handwritten strokes waiting to be read, still on the board, oldest first. */
     val pendingHandwriting: List<Stroke> get() = handwriting.filter { stroke -> board.items.any { it === stroke } }
@@ -134,6 +140,7 @@ class BoardController(private val board: Board) {
         }
         if (pointers.isEmpty()) mode = Mode.IDLE
         onChanged()
+        if (pointers.isEmpty()) onTouchEnded()
     }
 
     /** The system took the touch stream away (e.g. a system gesture): drop the unfinished stroke. */
@@ -142,6 +149,7 @@ class BoardController(private val board: Board) {
         builder = null
         mode = Mode.IDLE
         onChanged()
+        onTouchEnded()
     }
 
     private fun finish(builder: StrokeBuilder, timeMs: Long) {

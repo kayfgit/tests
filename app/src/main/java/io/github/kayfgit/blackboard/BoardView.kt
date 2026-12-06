@@ -32,6 +32,13 @@ class BoardView(context: Context, val board: Board) : View(context) {
      */
     var interceptTouch: () -> Boolean = { false }
 
+    /**
+     * Height (pixels) of the strip along the bottom edge where swiping up is the system's gesture
+     * (reveal the navigation bar, go home). Touches starting there never draw: in full screen,
+     * Android also hands that swipe to the app.
+     */
+    var systemGestureBottom: Int = (MIN_GESTURE_EDGE_DP * resources.displayMetrics.density).toInt()
+
     /** An item not to draw (the text being edited, shown by the editor instead). */
     var hiddenItem: Item? = null
         set(value) {
@@ -53,7 +60,9 @@ class BoardView(context: Context, val board: Board) : View(context) {
     }
 
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.actionMasked == MotionEvent.ACTION_DOWN) swallowing = interceptTouch()
+        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+            swallowing = event.y >= height - systemGestureBottom || interceptTouch()
+        }
         if (swallowing) {
             if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
                 swallowing = false
@@ -102,4 +111,9 @@ class BoardView(context: Context, val board: Board) : View(context) {
     }
 
     override fun performClick(): Boolean = super.performClick()
+
+    companion object {
+        /** The bottom gesture strip is at least this tall, whatever the system reports. */
+        const val MIN_GESTURE_EDGE_DP = 24f
+    }
 }

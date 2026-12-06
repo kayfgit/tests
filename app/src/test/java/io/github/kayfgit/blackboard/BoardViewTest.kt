@@ -64,6 +64,27 @@ class BoardViewTest {
     }
 
     @Test
+    fun `a touch starting in the system's bottom gesture strip never draws`() {
+        view.systemGestureBottom = 30
+        touch.stroke(200f to H - 10f, 200f to H - 150f, 200f to H - 300f)
+        assertEquals(W * H, render().count(Color.BLACK))
+        touch.stroke(200f to H - 40f, 200f to H - 150f)
+        assertEquals(white, render().at(200, H - 100))
+    }
+
+    @Test
+    fun `a stroke the system takes away (a back or home gesture) is dropped`() {
+        touch.down(0, 5f, 200f)
+        touch.move(0 to (60f to 200f))
+        touch.move(0 to (120f to 200f))
+        val cancel = android.view.MotionEvent.obtain(0, 50, android.view.MotionEvent.ACTION_CANCEL, 120f, 200f, 0)
+        view.dispatchTouchEvent(cancel)
+        cancel.recycle()
+        assertEquals(W * H, render().count(Color.BLACK))
+        assertTrue(view.board.items.isEmpty())
+    }
+
+    @Test
     fun `a tap leaves a dot`() {
         touch.stroke(50f to 60f)
         val bitmap = render()

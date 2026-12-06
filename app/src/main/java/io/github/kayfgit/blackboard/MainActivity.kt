@@ -100,7 +100,9 @@ class MainActivity : Activity() {
 
         val dp = resources.displayMetrics.density
         val gap = (GAP_DP * dp).toInt()
-        val controls = LinearLayout(this).apply {
+        val controls = ControlsLayout(this, canHelp = { !boardView.controller.isTouched }) {
+            toolbar.buttons + homeButton + toggleButton + thicknessPicker
+        }.apply {
             orientation = LinearLayout.VERTICAL
             // Things appearing, disappearing and making room slide and fade instead of jumping.
             layoutTransition = LayoutTransition().apply { enableTransitionType(LayoutTransition.CHANGING) }
@@ -140,6 +142,11 @@ class MainActivity : Activity() {
         setContentView(root)
         goFullScreen(root)
         if (!getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(WELCOMED, false)) showWelcome(root, controls)
+        boardView.setOnApplyWindowInsetsListener { view, insets ->
+            val minimum = (BoardView.MIN_GESTURE_EDGE_DP * resources.displayMetrics.density).toInt()
+            boardView.systemGestureBottom = maxOf(minimum, bottomGestureInset(insets))
+            view.onApplyWindowInsets(insets)
+        }
         // Keep the controls clear of the navigation bar and cutouts, even while the bars peek in.
         controls.setOnApplyWindowInsetsListener { view, insets ->
             val safe = safeInsets(insets)
@@ -170,6 +177,13 @@ class MainActivity : Activity() {
             handler.postDelayed(readHandwriting, HANDWRITING_PAUSE_MS)
         }
         boardView.controller.onTouchStarted = { handler.removeCallbacks(readHandwriting) }
+        // Any touch (writing more, moving the board) restarts the pause before reading.
+        boardView.controller.onTouchEnded = {
+            if (boardView.controller.pendingHandwriting.isNotEmpty()) {
+                handler.removeCallbacks(readHandwriting)
+                handler.postDelayed(readHandwriting, HANDWRITING_PAUSE_MS)
+            }
+        }
         orientationListener = object : OrientationEventListener(this) {
             override fun onOrientationChanged(orientation: Int) = onDeviceOrientation(orientation)
         }
@@ -381,8 +395,9 @@ class MainActivity : Activity() {
         viewport: Viewport,
         turn: Int,
     ) {
-        // Skip if the writing changed meanwhile (undone, or the board moved).
-        if (strokes.any { stroke -> board.items.none { it === stroke } } || camera !== board.camera) return
+        // Skip if the writing changed meanwhile (undone or erased). The board may have moved: the
+        // text is placed with the camera the writing was read with, so it lands where it was written.
+        if (strokes.any { stroke -> board.items.none { it === stroke } }) return
         val paint = TextStyle.paint()
         val size = (result.capHeight / TextStyle.capHeightRatio(paint)).toFloat()
         paint.textSize = size
@@ -433,6 +448,16 @@ class MainActivity : Activity() {
                 View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
                 View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
         }
+    }
+
+    /** Height of the bottom strip where the system's swipe gestures start (0 if unknown). */
+    private fun bottomGestureInset(insets: WindowInsets): Int = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+            insets.getInsetsIgnoringVisibility(WindowInsets.Type.mandatorySystemGestures()).bottom
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ->
+            @Suppress("DEPRECATION")
+            insets.mandatorySystemGestureInsets.bottom
+        else -> 0
     }
 
     /** Left, right and bottom space taken by system bars (shown or not) and display cutouts. */

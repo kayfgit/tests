@@ -509,4 +509,114 @@ class MainActivityTest {
         assertEquals(Chalk.colors.first(), activity.board.color)
         assertTrue(activity.toolbar.swatches.first().isSelected)
     }
+
+    // Reported bugs
+
+    @Test
+    fun `moving the board right after writing still turns the writing into text`() {
+        activity.toolbar.text.performClick()
+        write("TEA")
+        Touch(activity.boardView).twoFingers(100f to 300f, 250f to 300f, 140f to 360f, 290f to 360f)
+        pauseAndRead()
+        assertEquals("TEA", (activity.board.items.singleOrNull() as? TextItem)?.text)
+    }
+
+    @Test
+    fun `the board moving while writing is read still places the text where it was written`() {
+        activity.toolbar.text.performClick()
+        write("TEA")
+        val viewport = activity.boardView.controller.viewport
+        val camera = activity.board.camera
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(1100)) // the pause passes and reading starts
+        activity.board.camera = camera.copy(zoomLog2 = 1.0, rotation = 0.5) // the board moves meanwhile
+        repeat(200) {
+            looper.idle()
+            if (activity.board.items.any { it is TextItem }) return@repeat
+            Thread.sleep(25)
+        }
+        val text = activity.board.items.singleOrNull() as? TextItem
+        assertEquals("TEA", text?.text)
+        val placement = Placement.of(text!!, camera, viewport)
+        assertEquals(viewport.centerX - 100, placement.x, 6.0)
+    }
+
+    /** Window position of a view's centre, offset by (dx, dy) dp. */
+    private fun near(view: View, dx: Float = 0f, dy: Float = 0f): Pair<Float, Float> {
+        val at = IntArray(2).also(view::getLocationInWindow)
+        val d = view.resources.displayMetrics.density
+        return (at[0] + view.width / 2f + dx * d) to (at[1] + view.height / 2f + dy * d)
+    }
+
+    /** A real tap through the window; a button's click arrives a moment later, as on a phone. */
+    private fun tapWindow(point: Pair<Float, Float>) {
+        Touch(activity.window.decorView).stroke(point)
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    @Test
+    fun `swiping up from the bottom edge, the system's home gesture, never draws`() {
+        activity.toggleButton.performClick() // tools hidden: the board reaches the bottom edge
+        val h = activity.boardView.height.toFloat()
+        Touch(activity.window.decorView).stroke(180f to h - 2f, 180f to h - 80f, 180f to h - 300f)
+        assertTrue(activity.board.items.isEmpty())
+        val d = activity.resources.displayMetrics.density
+        Touch(activity.window.decorView).stroke(180f to h - 60f * d, 180f to h - 300f)
+        assertEquals("a stroke starting a little higher draws", 1, activity.board.items.size)
+    }
+
+    @Test
+    fun `a tap just off a toolbar button presses it instead of drawing`() {
+        drawSomething()
+        val undo = activity.toolbar.undo
+        tapWindow(near(undo, dy = -(undo.height / undo.resources.displayMetrics.density) / 2 - 8f)) // 8dp above it
+        assertTrue("undo was pressed", activity.board.items.isEmpty())
+        tapWindow(near(activity.toolbar.hand, dx = -2f, dy = 22f)) // below it, on the toolbar's edge
+        assertEquals(Tool.PAN, activity.board.tool)
+        assertTrue("no dots", activity.board.items.isEmpty())
+    }
+
+    @Test
+    fun `a tap in a gap of the toolbar presses the nearest button`() {
+        val text = activity.toolbar.text
+        val firstSwatch = activity.toolbar.swatches[0]
+        val gapX = (IntArray(2).also(text::getLocationInWindow)[0] + text.width + 2f)
+        val y = near(text).second
+        tapWindow(gapX to y)
+        assertEquals(Tool.TEXT, activity.board.tool)
+        assertTrue(activity.board.items.isEmpty())
+        val betweenX = (IntArray(2).also(firstSwatch::getLocationInWindow)[0] - 2f)
+        tapWindow(betweenX + 4f + firstSwatch.width / 2f to y)
+        assertEquals(Chalk.colors[0], activity.board.color)
+    }
+
+    @Test
+    fun `a tap just off the home button goes home instead of drawing`() {
+        activity.board.camera = Camera(zoomLog2 = 3.0)
+        tapWindow(near(activity.homeButton, dx = -32f))
+        assertEquals(Camera(), activity.board.camera)
+        assertTrue(activity.board.items.isEmpty())
+    }
+
+    @Test
+    fun `away from the buttons a tap still draws a dot`() {
+        tapWindow(near(activity.toolbar.swatches[4], dy = -80f))
+        assertEquals(1, activity.board.items.size)
+    }
+
+    @Test
+    fun `a pinch whose second finger lands near the toolbar still zooms`() {
+        drawSomething()
+        val touch = Touch(activity.window.decorView)
+        val undo = activity.toolbar.undo
+        val (ux, uy) = near(undo, dy = -(undo.height / undo.resources.displayMetrics.density) / 2 - 8f)
+        touch.down(0, 180f, 300f)
+        touch.down(1, ux, uy)
+        for (i in 1..8) touch.move(0 to (180f to 300f - 20f * i), 1 to (ux to uy))
+        touch.up(1)
+        touch.up(0)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("zoomed", activity.board.camera.zoomLog2 != 0.0)
+        assertEquals("undo was not pressed", 1, activity.board.items.size)
+    }
 }
