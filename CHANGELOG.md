@@ -5,6 +5,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-06
+
+**TL;DR**
+
+- Choose how thick your chalk is: tap the color you're holding and slide.
+- Type text anywhere on the board, or write in print and watch it turn into neat text, all without internet.
+- Turning the phone sideways no longer throws the board around: the board stays put and only the icons turn to face you.
+- Still no ads, no internet and no permissions.
+
+### Added
+
+- Chalk thickness: tapping the color you are already holding opens a small slider (thin on the
+  left, thick on the right, finer steps at the thin end). The color button shows the thickness as
+  a dot. Tapping the board closes the slider without drawing. Works with screen readers.
+- Text tool (the "T" left of the colors):
+  - Tap anywhere to type there, with the keyboard; Done or a tap on the board places the text.
+  - Tap existing text to edit it; delete all of it to remove it.
+  - Picking a color while typing recolors the text; thicker chalk types bigger text.
+  - Text is sharp at any zoom, turns with the board, and every change can be undone.
+- Handwriting to text: with the text tool on, write in print; a second after you stop, the writing
+  becomes typed text in the same place, size and color. Leaving the text tool reads it right away.
+  Undo brings the handwriting back. Recognition runs entirely on the phone.
+- Text typed or written with the phone sideways is placed upright for you.
+
+### Changed
+
+- The screen no longer rotates with the phone. The board stays still and the buttons turn
+  smoothly to stay upright, like a camera app.
+- Undo now covers text added, edited, removed and recognized, as well as strokes.
+- The APK is about 280 KB, most of it the handwriting model.
+
 ## [1.1.0] - 2026-12-06
 
 **TL;DR**
@@ -53,6 +84,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   warnings as errors, GitHub Actions CI, and a tag-triggered release workflow that publishes the
   signed APK with these notes.
 
-[Unreleased]: https://github.com/kayfgit/tests/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/kayfgit/tests/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/kayfgit/tests/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/kayfgit/tests/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/kayfgit/tests/releases/tag/v1.0.0

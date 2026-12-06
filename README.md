@@ -4,11 +4,12 @@
 
 - An Android app that is just a black board: pick a chalk color and draw with your finger.
 - Two fingers move, zoom and turn the board, and the zoom never runs out. A hand button lets one
-  finger move the board, undo takes back strokes, and a home button finds your way back.
-- No ads, no menus, no accounts, no internet. It asks for no permissions at all.
+  finger move the board, undo takes things back, and a home button finds your way back.
+- Pick your chalk's thickness, type text, or write in print and let it turn into text.
+- No ads, no menus, no accounts, no internet, even for reading handwriting. It asks for no permissions at all.
 - To install it, download the APK from the [Releases](../../releases) page and open it on your phone.
 
-![The board with its toolbar, and with the tools hidden](docs/screenshot.png)
+![The board with drawings, typed text and handwriting turned into text](docs/screenshot.png)
 
 ## Using it
 
@@ -17,16 +18,31 @@
 | Drag one finger | Draw |
 | Tap | Make a dot |
 | Tap a color at the bottom | Pick up that chalk (black works as an eraser) |
+| Tap the color you're holding | Show or hide the thickness slider; slide to make chalk thinner or thicker |
+| Tap the T (left of the colors) | Turn the text tool on or off |
+| With the text tool: tap | Type there; tap Done or the board to place it |
+| With the text tool: tap text | Edit it; delete everything to remove it |
+| With the text tool: write in print | After a second's pause, the writing turns into text |
 | Tap the hand (left of the colors) | Make one finger move the board instead of drawing; tap again or pick a color to draw again |
-| Tap undo (right of the colors) | Take back the last stroke; keep tapping to go further back |
+| Tap undo (right of the colors) | Take back the last change; keep tapping to go further back |
 | Tap the house | Go back to the middle of the board, unzoomed and upright |
 | Tap the arrow above the toolbar | Hide or show the tools |
 | Drag two fingers | Move the board |
 | Pinch / spread two fingers | Zoom out / in, with no limit |
 | Twist two fingers | Rotate the board, freely |
 
-The drawing lives in memory: it survives rotating the phone or using split screen, and is gone
-when the app is closed or Android removes it from memory.
+The board stays still when you turn the phone; only the buttons turn to face you.
+
+The drawing lives in memory: it survives split screen and similar changes, and is gone when the
+app is closed or Android removes it from memory.
+
+### About handwriting
+
+Reading handwriting happens on the phone with a small built-in model, so it works offline.
+It reads printed letters, digits and simple punctuation (`. , ' - ? !`); joined-up (cursive)
+writing won't read well. Upper or lower case for letters like o/O and s/S is decided by their size
+next to the other letters. If a word comes out wrong, tap it to fix it with the keyboard, or undo
+to get your writing back.
 
 ## Installing
 
@@ -38,7 +54,8 @@ Requires Android 8.0 (API 26) or newer.
 ## How it works
 
 - **Kotlin, plain Android views, no libraries.** The app has zero runtime dependencies, which keeps
-  the APK around 40 KB and means nothing in it can show ads or go online.
+  the app small (about 280 KB, mostly the handwriting model) and means nothing in it can show
+  ads or go online.
 - **Infinite zoom.** The camera stores its position as `BigDecimal`s and its zoom as `log2(scale)`,
   so neither runs out of range. Each stroke stores an exact anchor point plus small float offsets in
   the units of the zoom it was drawn at; rendering subtracts exact positions first and only then
@@ -48,19 +65,32 @@ Requires Android 8.0 (API 26) or newer.
   precision to the screen first (`StrokeLayout`), and a screen entirely inside a stroke is just
   filled. Zooming into an *old* stroke's edge by more than about 10^14 times relative to when it
   was drawn may show a pixel of drift; strokes drawn at the current zoom are always exact.
+- **Text** is stored like strokes (exact anchor, size in the units of its zoom). Close up, it is
+  drawn from the font's outlines, flattened and clipped in double precision like strokes.
+- **Handwriting** is read by a small convolutional network (120k weights, float16) run with plain
+  loops in `HandwritingNet`. `Recognizer` splits the writing into lines and characters, and fixes
+  up case, digits in numbers, punctuation and spaces. The model and the scripts that trained it are
+  in [`tools/handwriting`](tools/handwriting/README.md), with accuracy figures.
+- **Turning icons**: the activity is portrait-only; an orientation listener (with hysteresis)
+  turns the buttons, and text written sideways is placed upright for the writer.
 - **Gestures** live in `BoardController`, which is free of Android types and fully unit-tested.
 
 | File | What it does |
 | --- | --- |
-| `MainActivity.kt` | Full-screen window with the board and the color strip |
+| `MainActivity.kt` | Full-screen window: board, tools, thickness slider, turning icons, handwriting |
 | `BoardView.kt` | Forwards touches to the controller and draws |
 | `BoardController.kt` | One finger draws (or pans with the hand); two fingers pan, zoom and rotate |
-| `Board.kt` | Strokes, camera, tool and color; undo and home |
+| `Board.kt` | Items, camera, tool, color and thickness; undo and home |
+| `Item.kt` / `TextStyle.kt` | Text items and how text looks |
+| `TextEditor.kt` | Typing and editing text in place |
+| `ThicknessView.kt` | The thickness slider |
+| `Turn.kt` | Which way is up for the icons |
+| `HandwritingNet.kt` / `Recognizer.kt` | Reading handwriting |
 | `Camera.kt` / `BigMath.kt` | Exact, unbounded screen-to-world maths |
 | `Stroke.kt` | Stroke storage and building from touch samples |
 | `StrokeLayout.kt` / `Geometry.kt` | Culling and precise clipping for rendering |
-| `BoardRenderer.kt` | Paints strokes on the canvas |
-| `ToolbarView.kt` | Hand, chalk colors and undo, sized to fit the screen |
+| `BoardRenderer.kt` | Paints strokes and text on the canvas |
+| `ToolbarView.kt` | Hand, text, chalk colors and undo, sized to fit the screen |
 | `RoundButton.kt` | The round buttons used everywhere |
 | `Chalk.kt` | The chalk colors and their spoken names |
 
@@ -76,7 +106,8 @@ Needs JDK 21 and the Android SDK (platform 36).
 ```
 
 Kotlin compiles with warnings as errors, so the build is also the type check. CI runs all of the
-above on every push and pull request and keeps the APK as a build artifact.
+above on every push and pull request and keeps the APK as a build artifact. It also checks the
+Python tools in `tools/handwriting` with ruff (format and lint), mypy and pytest.
 
 ### Signing and releases
 
