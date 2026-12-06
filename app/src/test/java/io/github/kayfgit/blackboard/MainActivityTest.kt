@@ -27,7 +27,13 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h780dp")
 class MainActivityTest {
-    private val controller = Robolectric.buildActivity(MainActivity::class.java).setup()
+    private val controller = run {
+        // Someone who has already been through the welcome (WelcomeTest covers it).
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences(MainActivity.PREFERENCES, android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean(MainActivity.WELCOMED, true).commit()
+        Robolectric.buildActivity(MainActivity::class.java).setup()
+    }
     private val activity get() = controller.get()
 
     private fun drawSomething() = Touch(activity.boardView).stroke(50f to 50f, 150f to 80f)

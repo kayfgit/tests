@@ -15,6 +15,8 @@ import android.view.WindowInsetsController
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import java.io.File
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
@@ -41,6 +43,11 @@ class MainActivity : Activity() {
         private set
     lateinit var editor: TextEditor
         private set
+
+    /** The first-launch tour, while it is on screen. */
+    var welcome: WelcomeView? = null
+        private set
+    private var welcomeBack: Any? = null
 
     /** Clockwise rotation (0, 90, 180, 270) that keeps icons and new text upright for the person. */
     var iconTurn: Int = 0
@@ -132,6 +139,7 @@ class MainActivity : Activity() {
         editor = TextEditor(this, root, boardView, onDone = ::showToolState)
         setContentView(root)
         goFullScreen(root)
+        if (!getSharedPreferences(PREFERENCES, MODE_PRIVATE).getBoolean(WELCOMED, false)) showWelcome(root, controls)
         // Keep the controls clear of the navigation bar and cutouts, even while the bars peek in.
         controls.setOnApplyWindowInsetsListener { view, insets ->
             val safe = safeInsets(insets)
@@ -190,6 +198,58 @@ class MainActivity : Activity() {
     }
 
     override fun onRetainNonConfigurationInstance(): Any = board
+
+    private fun showWelcome(root: FrameLayout, controls: View) {
+        board.toolsVisible = true
+        showToolsVisibility()
+        val steps = listOf(
+            WelcomeStep(R.string.welcome_title_1, R.string.welcome_body_1, WelcomeArt.Kind.WELCOME),
+            WelcomeStep(R.string.welcome_title_2, R.string.welcome_body_2, WelcomeArt.Kind.CHALK) {
+                listOf(toolbar.swatches)
+            },
+            WelcomeStep(R.string.welcome_title_3, R.string.welcome_body_3, WelcomeArt.Kind.GESTURES),
+            WelcomeStep(R.string.welcome_title_4, R.string.welcome_body_4, WelcomeArt.Kind.TEXT) {
+                listOf(listOf(toolbar.hand, toolbar.text))
+            },
+            WelcomeStep(R.string.welcome_title_5, R.string.welcome_body_5, WelcomeArt.Kind.UNDO) {
+                listOf(listOf(toolbar.undo), listOf(homeButton, toggleButton))
+            },
+        )
+        // While the tour is up, screen readers stay in it too.
+        val behind = listOf(boardView, controls)
+        behind.forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
+        val view = WelcomeView(this, steps) {
+            getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(WELCOMED, true).apply()
+            behind.forEach { it.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_AUTO }
+            welcome = null
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                (welcomeBack as? OnBackInvokedCallback)?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+            }
+            welcomeBack = null
+        }
+        root.addView(
+            view,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
+        welcome = view
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val callback = OnBackInvokedCallback { view.finish() }
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback)
+            welcomeBack = callback
+        }
+    }
+
+    /**
+     * Before Android 13: Back closes the welcome first. (Android 13 and newer never call this; they
+     * use the OnBackInvokedCallback registered in showWelcome, so the lint warning doesn't apply.)
+     */
+    @Deprecated("Android 13 and newer use OnBackInvokedCallback")
+    @Suppress("DEPRECATION")
+    @android.annotation.SuppressLint("GestureBackNavigation")
+    override fun onBackPressed() {
+        val open = welcome
+        if (open != null) open.finish() else super.onBackPressed()
+    }
 
     private fun loadBoard(): Board = try {
         store.load()?.let(Board::from) ?: Board()
@@ -393,6 +453,8 @@ class MainActivity : Activity() {
         /** Saving waits for this pause in changes, so drawing quickly doesn't write on every stroke. */
         const val SAVE_AFTER_MS = 1500L
         const val BOARD_FILE = "board.bin"
+        const val PREFERENCES = "blackboard"
+        const val WELCOMED = "welcomed"
 
         /** One saver for the whole app, so an old and a new activity never write at the same time. */
         private val saver: ExecutorService = Executors.newSingleThreadExecutor()

@@ -20,9 +20,13 @@ import org.robolectric.android.controller.ActivityController
 class PersistenceTest {
     private val open = ArrayList<ActivityController<MainActivity>>()
 
-    private fun launch(): MainActivity = Robolectric.buildActivity(MainActivity::class.java).setup().also {
-        open += it
-    }.get()
+    private fun launch(): MainActivity {
+        // Someone who has already been through the welcome (WelcomeTest covers it).
+        androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+            .getSharedPreferences(MainActivity.PREFERENCES, android.content.Context.MODE_PRIVATE)
+            .edit().putBoolean(MainActivity.WELCOMED, true).commit()
+        return Robolectric.buildActivity(MainActivity::class.java).setup().also { open += it }.get()
+    }
 
     /** Leaves the app the way Android does, then waits for the save to land. */
     private fun leave(activity: MainActivity) {

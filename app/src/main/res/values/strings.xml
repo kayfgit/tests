@@ -20,4 +20,18 @@
     <string name="chalk_blue">Blue chalk</string>
     <string name="chalk_green">Green chalk</string>
     <string name="chalk_eraser">Black chalk (eraser)</string>
+    <string name="welcome_next">Next</string>
+    <string name="welcome_start">Start drawing</string>
+    <string name="welcome_skip">Skip</string>
+    <string name="welcome_step">Step %1$d of %2$d</string>
+    <string name="welcome_title_1">Welcome to Blackboard</string>
+    <string name="welcome_body_1">A black board for your fingers. No ads, no accounts, no internet. What you draw stays on this phone.</string>
+    <string name="welcome_title_2">Pick a chalk and draw</string>
+    <string name="welcome_body_2">Black is the eraser. Tap the chalk you’re holding again to make it thinner or thicker.</string>
+    <string name="welcome_title_3">Move, zoom and turn</string>
+    <string name="welcome_body_3">Drag with two fingers to move the board, pinch to zoom as far as you like, and twist to turn it.</string>
+    <string name="welcome_title_4">Hand and text</string>
+    <string name="welcome_body_4">The hand moves the board with one finger. With the T, tap to type, or write in print and it turns into text.</string>
+    <string name="welcome_title_5">Undo, home and hide</string>
+    <string name="welcome_body_5">Undo takes back your last change. The house brings you back to the start, and the arrow hides the tools.</string>
 </resources>
