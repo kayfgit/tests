@@ -3,7 +3,7 @@ package io.github.kayfgit.blackboard
 /**
  * Turns finger movements into drawing and camera changes, independent of Android's MotionEvent.
  *
- * - One finger draws with the current chalk.
+ * - One finger draws with the current chalk, or moves the board when the hand tool is on.
  * - Two fingers pan, zoom and rotate the board together.
  * - A finger left on the board after a two-finger gesture never draws, until all fingers lift.
  */
@@ -16,7 +16,7 @@ class BoardController(private val board: Board) {
     /** Called after anything visible changed. */
     var onChanged: () -> Unit = {}
 
-    private enum class Mode { IDLE, DRAWING, TRANSFORMING, WAITING_FOR_RELEASE }
+    private enum class Mode { IDLE, DRAWING, PANNING, TRANSFORMING, WAITING_FOR_RELEASE }
 
     private var mode = Mode.IDLE
     private val pointers = LinkedHashMap<Int, ScreenPoint>()
@@ -31,7 +31,9 @@ class BoardController(private val board: Board) {
     fun pointerDown(id: Int, x: Double, y: Double, timeMs: Long) {
         pointers[id] = ScreenPoint(x, y)
         when (mode) {
-            Mode.IDLE -> {
+            Mode.IDLE -> if (board.tool == Tool.PAN) {
+                mode = Mode.PANNING
+            } else {
                 mode = Mode.DRAWING
                 strokeStart = timeMs
                 builder = StrokeBuilder(board.color, board.camera, viewport, halfWidth, x, y)
@@ -46,6 +48,7 @@ class BoardController(private val board: Board) {
                 builder = null
                 mode = Mode.TRANSFORMING
             }
+            Mode.PANNING -> mode = Mode.TRANSFORMING
             Mode.WAITING_FOR_RELEASE -> if (pointers.size >= 2) mode = Mode.TRANSFORMING
             Mode.TRANSFORMING -> Unit
         }
@@ -60,6 +63,18 @@ class BoardController(private val board: Board) {
                 val to = moves[id] ?: return
                 pointers[id] = to
                 if (builder?.add(to.x, to.y) == true) onChanged()
+            }
+            Mode.PANNING -> {
+                val id = pointers.keys.first()
+                val from = pointers.getValue(id)
+                val to = moves[id] ?: return
+                pointers[id] = to
+                if (from != to) {
+                    // Keep the point that was under the finger under it.
+                    val grabbed = board.camera.screenToWorld(from.x, from.y, viewport)
+                    board.camera = board.camera.withWorldPointAt(grabbed, to.x, to.y, viewport)
+                    onChanged()
+                }
             }
             Mode.TRANSFORMING -> {
                 val ids = pointers.keys.take(2)
@@ -87,6 +102,7 @@ class BoardController(private val board: Board) {
                 builder = null
                 mode = Mode.IDLE
             }
+            Mode.PANNING -> mode = Mode.IDLE
             Mode.TRANSFORMING -> if (pointers.size < 2) mode = Mode.WAITING_FOR_RELEASE
             Mode.IDLE, Mode.WAITING_FOR_RELEASE -> Unit
         }

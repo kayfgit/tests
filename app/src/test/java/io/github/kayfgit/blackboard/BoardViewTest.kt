@@ -96,6 +96,39 @@ class BoardViewTest {
     }
 
     @Test
+    fun `undo wipes the last stroke off the screen`() {
+        drawMiddleLine()
+        view.board.color = yellow
+        touch.stroke(200f to 100f, 200f to 300f)
+        view.board.undo()
+        val bitmap = render()
+        assertEquals(white, bitmap.at(200, 200))
+        assertEquals(Color.BLACK, bitmap.at(200, 120))
+        view.board.undo()
+        assertEquals(W * H, render().count(Color.BLACK))
+    }
+
+    @Test
+    fun `with the hand a finger drags the drawing instead of drawing`() {
+        drawMiddleLine()
+        view.board.tool = Tool.PAN
+        touch.stroke(200f to 200f, 200f to 250f, 200f to 300f)
+        val moved = render()
+        assertEquals(1, view.board.strokes.size)
+        assertEquals(white, moved.at(200, 300))
+        assertEquals(Color.BLACK, moved.at(200, 200))
+    }
+
+    @Test
+    fun `home brings a far-away drawing back into view`() {
+        drawMiddleLine()
+        view.board.camera = Camera(BigDecimal("1e50"), BigDecimal("1e50"), -30.0, 1.0)
+        assertEquals(W * H, render().count(Color.BLACK))
+        view.board.goHome()
+        assertEquals(white, render().at(200, 200))
+    }
+
+    @Test
     fun `pinching zooms the drawing`() {
         drawMiddleLine()
         val thinWhite = render().count(white)

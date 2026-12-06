@@ -147,4 +147,63 @@ class BoardControllerTest {
         assertEquals(1000.0, placement.mapY(stroke.points[2].toDouble(), stroke.points[3].toDouble()), 1e-3)
         assertEquals(Math.pow(2.0, -50.0), Placement.of(stroke, Camera(), controller.viewport).ratio, 1e-30)
     }
+
+    @Test
+    fun `with the hand one finger moves the board instead of drawing`() {
+        board.tool = Tool.PAN
+        val grabbed = board.camera.screenToWorld(300.0, 400.0, controller.viewport)
+        controller.pointerDown(0, 300.0, 400.0, 0)
+        assertFalse(controller.isDrawing)
+        move(0 to p(350.0, 500.0))
+        move(0 to p(420.0, 650.0))
+        assertNull(controller.currentStroke)
+        controller.pointerUp(0)
+        assertTrue(board.strokes.isEmpty())
+        // The point that was grabbed followed the finger.
+        val now = board.camera.worldToScreen(grabbed, controller.viewport)
+        assertEquals(420.0, now.x, 1e-6)
+        assertEquals(650.0, now.y, 1e-6)
+        assertEquals(0.0, board.camera.zoomLog2, 0.0)
+    }
+
+    @Test
+    fun `with the hand a tap leaves nothing`() {
+        board.tool = Tool.PAN
+        controller.pointerDown(0, 300.0, 400.0, 0)
+        controller.pointerUp(0)
+        assertTrue(board.strokes.isEmpty())
+        assertEquals(Camera(), board.camera)
+    }
+
+    @Test
+    fun `with the hand two fingers still zoom and rotate`() {
+        board.tool = Tool.PAN
+        controller.pointerDown(0, 400.0, 1000.0, 0)
+        controller.pointerDown(1, 600.0, 1000.0, 5)
+        move(0 to p(300.0, 1000.0), 1 to p(700.0, 1000.0))
+        assertEquals(1.0, board.camera.zoomLog2, 1e-9)
+    }
+
+    @Test
+    fun `the hand panning works on a zoomed and turned board`() {
+        board.tool = Tool.PAN
+        board.camera = Camera(zoomLog2 = 3000.0, rotation = 2.0)
+        val grabbed = board.camera.screenToWorld(100.0, 100.0, controller.viewport)
+        controller.pointerDown(0, 100.0, 100.0, 0)
+        move(0 to p(900.0, 1800.0))
+        val now = board.camera.worldToScreen(grabbed, controller.viewport)
+        assertEquals(900.0, now.x, 1e-6)
+        assertEquals(1800.0, now.y, 1e-6)
+    }
+
+    @Test
+    fun `switching back from the hand draws again`() {
+        board.tool = Tool.PAN
+        controller.pointerDown(0, 100.0, 100.0, 0)
+        controller.pointerUp(0)
+        board.tool = Tool.DRAW
+        controller.pointerDown(0, 100.0, 100.0, 1000)
+        controller.pointerUp(0)
+        assertEquals(1, board.strokes.size)
+    }
 }

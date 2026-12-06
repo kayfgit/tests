@@ -7,13 +7,19 @@ import android.graphics.Color
 import android.view.MotionEvent
 import android.view.View
 
-/** The infinite black board. One finger draws; two fingers pan, zoom and rotate. */
+/** The infinite black board. One finger draws (or moves the board with the hand tool); two fingers pan, zoom and rotate. */
 @SuppressLint("ViewConstructor") // Only ever created in code, with its board.
 class BoardView(context: Context, val board: Board) : View(context) {
     val controller = BoardController(board).apply {
         halfWidth = CHALK_HALF_WIDTH_DP * resources.displayMetrics.density
-        onChanged = { invalidate() }
+        onChanged = {
+            invalidate()
+            onBoardChanged()
+        }
     }
+
+    /** Called after a touch changed the board (a stroke was added, the view moved, ...). */
+    var onBoardChanged: () -> Unit = {}
     private val renderer = BoardRenderer()
 
     init {

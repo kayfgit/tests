@@ -1,23 +1,35 @@
 package io.github.kayfgit.blackboard
 
-/** Everything on the board: the strokes, where it is viewed from and the chalk in hand. */
+/** What one finger does on the board. */
+enum class Tool {
+    /** Draw with the current chalk. */
+    DRAW,
+
+    /** Move the board around without drawing. */
+    PAN,
+}
+
+/** Everything on the board and the state of the tools; kept across activity recreation. */
 class Board {
     val strokes: MutableList<Stroke> = ArrayList()
     var camera: Camera = Camera()
     var color: Int = Chalk.colors.first()
-}
+    var tool: Tool = Tool.DRAW
 
-/** The chalk box. Black last: drawing with it works as an eraser. */
-object Chalk {
-    val colors: List<Int> = listOf(
-        0xFFF5F5F0.toInt(), // white
-        0xFFFFE066.toInt(), // yellow
-        0xFFFF9F43.toInt(), // orange
-        0xFFFF6B6B.toInt(), // red
-        0xFFFF8FD8.toInt(), // pink
-        0xFFB18CFF.toInt(), // purple
-        0xFF5CC8FF.toInt(), // blue
-        0xFF7BE495.toInt(), // green
-        0xFF000000.toInt(), // black (eraser)
-    )
+    /** Whether the toolbar is shown. */
+    var toolsVisible: Boolean = true
+
+    val canUndo: Boolean get() = strokes.isNotEmpty()
+
+    /** Takes back the last stroke (drawn or erased). Returns false if there was nothing to undo. */
+    fun undo(): Boolean {
+        if (strokes.isEmpty()) return false
+        strokes.removeAt(strokes.lastIndex)
+        return true
+    }
+
+    /** Back to where the board starts: the origin, unzoomed and upright. */
+    fun goHome() {
+        camera = Camera()
+    }
 }

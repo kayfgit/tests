@@ -29,6 +29,8 @@ class BoardRenderer {
             placedFor = camera
             placedIn = viewport
         }
+        // Forget the paths of undone strokes.
+        if (paths.size > strokes.size) paths.keys.retainAll(strokes.toSet())
         for (stroke in strokes) {
             val placement = placements.getOrPut(stroke) { Placement.of(stroke, camera, viewport) }
             draw(canvas, stroke, placement, viewport, paths.getOrPut(stroke) { pathOf(stroke) })
