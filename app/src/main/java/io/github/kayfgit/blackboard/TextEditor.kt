@@ -45,7 +45,7 @@ class TextEditor(
         commit()
         editing = null
         turnDegrees = turn
-        size = board.thickness * boardView.controller.density * TextStyle.SIZE_PER_THICKNESS
+        size = TextStyle.sizeFor(board.thickness) * boardView.controller.density
         // Put the tap at the vertical middle of the first line, measured along the turned text.
         val half = TextStyle.paint().apply { textSize = size }.fontSpacing / 2
         val angle = Math.toRadians(turn.toDouble())

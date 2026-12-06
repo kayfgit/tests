@@ -253,12 +253,26 @@ class MainActivityTest {
         assertEquals("Hello", text.text)
         assertEquals(Chalk.colors[1], text.color)
         val density = activity.resources.displayMetrics.density
-        assertEquals(activity.board.thickness * density * TextStyle.SIZE_PER_THICKNESS, text.size, 0.01f)
+        assertEquals(TextStyle.sizeFor(activity.board.thickness) * density, text.size, 0.01f)
         // Its first line is centred on the tap.
         val placement = Placement.of(text, activity.board.camera, activity.boardView.controller.viewport)
         assertEquals(100.0, placement.x, 0.5)
         assertEquals(200.0, placement.y + TextStyle.paint().apply { textSize = text.size }.fontSpacing / 2, 0.5)
         assertTrue(activity.toolbar.undo.isEnabled)
+    }
+
+    @Test
+    fun `thicker chalk types bigger text, but never too big for a phone`() {
+        val sizes = listOf(
+            Board.MIN_THICKNESS,
+            Board.DEFAULT_THICKNESS,
+            8f,
+            Board.MAX_THICKNESS,
+        ).map(TextStyle::sizeFor)
+        assertEquals(sizes.sorted(), sizes)
+        assertEquals(20f, TextStyle.sizeFor(Board.DEFAULT_THICKNESS), 1f)
+        assertTrue("thinnest is readable: ${sizes.first()}", sizes.first() >= 10f)
+        assertTrue("thickest fits a phone: ${sizes.last()}", sizes.last() <= 56f)
     }
 
     @Test
