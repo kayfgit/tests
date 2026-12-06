@@ -103,6 +103,7 @@ Requires Android 8.0 (API 26) or newer.
 | `StrokeLayout.kt` / `Geometry.kt` | Culling and precise clipping for rendering |
 | `BoardRenderer.kt` | Paints strokes and text on the canvas |
 | `ToolbarView.kt` | Hand, text, chalk colors and undo, sized to fit the screen |
+| `ControlsLayout.kt` | Holds the buttons and makes taps just beside them count |
 | `RoundButton.kt` | The round buttons used everywhere |
 | `Chalk.kt` | The chalk colors and their spoken names |
 

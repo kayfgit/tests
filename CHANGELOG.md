@@ -5,6 +5,26 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.3.1] - 2026-12-06
+
+**TL;DR**
+
+- Writing turns into text even if you move the board straight after.
+- Swiping up from the bottom of the screen to leave the app no longer draws a line.
+- Buttons are much easier to hit: a tap near one presses it instead of leaving a dot.
+
+### Fixed
+
+- Handwriting moved away from right after writing wasn't turned into text until the next stroke,
+  and then both at once. Reading now happens a second after the last finger lifts, whatever it
+  did, and text read while the board moves still lands where it was written.
+- Swiping up from the bottom edge (the system's home gesture) drew a line: in full screen Android
+  also hands that swipe to the app. Touches that start in the system's gesture strip at the
+  bottom edge are now ignored.
+- Taps in the gaps of the toolbar, on its edges or just beside a button (including home and hide)
+  drew a dot on the board. A tap within 14dp of a button now presses the nearest one. A second
+  finger near the toolbar during a pinch still zooms.
+
 ## [1.3.0] - 2026-12-06
 
 **TL;DR**
@@ -118,7 +138,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   warnings as errors, GitHub Actions CI, and a tag-triggered release workflow that publishes the
   signed APK with these notes.
 
-[Unreleased]: https://github.com/kayfgit/tests/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/kayfgit/tests/compare/v1.3.1...HEAD
+[1.3.1]: https://github.com/kayfgit/tests/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/kayfgit/tests/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/kayfgit/tests/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kayfgit/tests/compare/v1.1.0...v1.2.0
