@@ -17,7 +17,7 @@
 | --- | --- |
 | Drag one finger | Draw |
 | Tap | Make a dot |
-| Tap a color at the bottom | Pick up that chalk (black works as an eraser) |
+| Tap a color at the bottom | Pick up that chalk (black works as an eraser, and puts the text tool down) |
 | Tap the color you're holding | Show or hide the thickness slider; slide to make chalk thinner or thicker |
 | Tap the T (left of the colors) | Turn the text tool on or off |
 | With the text tool: tap | Type there; tap Done or the board to place it |

@@ -200,6 +200,8 @@ class MainActivity : Activity() {
         val next = if (board.tool == tool) Tool.DRAW else tool
         if (board.tool == Tool.TEXT && next != Tool.TEXT) readHandwriting()
         board.tool = next
+        // Black text on the black board would be invisible: writing needs chalk, not the eraser.
+        if (next == Tool.TEXT && board.color == Chalk.BLACK) board.color = Chalk.colors.first()
         showToolState()
     }
 
@@ -208,6 +210,15 @@ class MainActivity : Activity() {
             // Tapping the chalk already in hand opens (or closes) the thickness picker.
             thicknessPicker.visibility = if (thicknessPicker.visibility == View.VISIBLE) View.GONE else View.VISIBLE
         } else {
+            if (color == Chalk.BLACK) {
+                // The eraser only erases: place what is being typed in its own color, read any
+                // handwriting now, and put the text tool down so erasing is never read as writing.
+                editor.commit()
+                if (board.tool == Tool.TEXT) {
+                    readHandwriting()
+                    board.tool = Tool.DRAW
+                }
+            }
             board.color = color
             editor.setColor(color)
         }

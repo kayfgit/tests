@@ -430,4 +430,77 @@ class MainActivityTest {
         pauseAndRead()
         assertTrue(activity.board.items.all { it is Stroke })
     }
+
+    // Erasing
+
+    /** Lets the handwriting pause pass and gives the recogniser time to answer, if it was asked. */
+    private fun waitForReading() {
+        val looper = shadowOf(Looper.getMainLooper())
+        looper.idleFor(java.time.Duration.ofMillis(1100))
+        repeat(40) {
+            Thread.sleep(25)
+            looper.idle()
+        }
+    }
+
+    /** Back and forth over the area a line of text at (100, 200) covers. */
+    private fun scrub() = Touch(activity.boardView).stroke(
+        *(0..12).map { i -> (90f + i * 20f) to (if (i % 2 == 0) 180f else 230f) }.toTypedArray(),
+    )
+
+    @Test
+    fun `erasing text just typed stays erased`() {
+        activity.toolbar.text.performClick()
+        tapBoard(100f, 200f)
+        type("Hello")
+        val text = activity.board.items.single()
+        activity.toolbar.swatches.last().performClick()
+        scrub()
+        waitForReading()
+        assertEquals(2, activity.board.items.size)
+        assertSame(text, activity.board.items[0])
+        val eraser = activity.board.items[1] as Stroke
+        assertEquals(Chalk.BLACK, eraser.color)
+    }
+
+    @Test
+    fun `picking the eraser puts the text tool down, and picking chalk again does not bring it back`() {
+        activity.toolbar.text.performClick()
+        activity.toolbar.swatches.last().performClick()
+        assertEquals(Tool.DRAW, activity.board.tool)
+        assertFalse(activity.toolbar.text.isSelected)
+        activity.toolbar.swatches[0].performClick()
+        assertEquals(Tool.DRAW, activity.board.tool)
+    }
+
+    @Test
+    fun `picking the eraser while typing places the text in its own color`() {
+        activity.toolbar.swatches[3].performClick()
+        activity.toolbar.text.performClick()
+        tapBoard(100f, 200f)
+        activity.editor.view!!.setText("Keep me")
+        activity.toolbar.swatches.last().performClick()
+        assertFalse(activity.editor.isOpen)
+        val text = activity.board.items.single() as TextItem
+        assertEquals("Keep me", text.text)
+        assertEquals(Chalk.colors[3], text.color)
+    }
+
+    @Test
+    fun `handwriting waiting to be read is read before erasing starts`() {
+        activity.toolbar.text.performClick()
+        write("TEA")
+        activity.toolbar.swatches.last().performClick()
+        pauseAndRead()
+        assertEquals("TEA", (activity.board.items.single() as TextItem).text)
+    }
+
+    @Test
+    fun `turning the text tool on while holding the eraser picks up white chalk`() {
+        activity.toolbar.swatches.last().performClick()
+        activity.toolbar.text.performClick()
+        assertEquals(Tool.TEXT, activity.board.tool)
+        assertEquals(Chalk.colors.first(), activity.board.color)
+        assertTrue(activity.toolbar.swatches.first().isSelected)
+    }
 }

@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-06
+
+### Fixed
+
+- Erasing right after typing or writing text could undo itself: with the text tool still on, the
+  eraser's strokes were read as handwriting a second later and replaced by invisible black text,
+  so the erased text showed again. Picking the eraser now puts the text tool down (placing what
+  you were typing in its own color and reading any waiting handwriting first), and turning the
+  text tool on while holding the eraser picks up white chalk.
+
 ## [1.2.0] - 2026-12-06
 
 **TL;DR**
@@ -84,7 +94,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and 
   warnings as errors, GitHub Actions CI, and a tag-triggered release workflow that publishes the
   signed APK with these notes.
 
-[Unreleased]: https://github.com/kayfgit/tests/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/kayfgit/tests/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/kayfgit/tests/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/kayfgit/tests/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/kayfgit/tests/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/kayfgit/tests/releases/tag/v1.0.0
