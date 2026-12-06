@@ -1,0 +1,19 @@
+# Secrets (signing keys and passwords live in .env, never in git)
+.env
+*.jks
+*.keystore
+keystore/
+
+# Gradle / Android build output
+.gradle/
+build/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+
+# IDEs
+.idea/
+*.iml
+.vscode/
+.DS_Store
